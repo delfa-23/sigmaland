@@ -103,6 +103,61 @@ class AdminDashboardTest extends TestCase
         ]);
     }
 
+    public function test_admin_can_create_a_housing_property_without_lot_details(): void
+    {
+        Storage::fake('public');
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('admin.properties.store'), [
+                'title' => 'Perumahan Baru',
+                'location' => 'Bogor',
+                'address' => 'Kabupaten Bogor, Jawa Barat',
+                'description' => 'Perumahan dengan lingkungan nyaman.',
+                'facilities' => 'Taman, keamanan 24 jam',
+                'main_image' => UploadedFile::fake()->image('cover.jpg'),
+            ])
+            ->assertRedirect(route('admin.dashboard'));
+
+        $property = Property::query()->where('title', 'Perumahan Baru')->firstOrFail();
+
+        $this->assertSame('Subsidi', $property->type);
+        $this->assertSame(0, $property->price);
+        $this->assertSame('Tersedia', $property->status);
+        $this->assertSame(0, $property->land_area);
+        $this->assertSame(0, $property->building_area);
+        $this->assertSame(['Taman', 'keamanan 24 jam'], $property->facilities);
+        Storage::disk('public')->assertExists($property->main_image);
+    }
+
+    public function test_admin_can_update_a_property_without_overwriting_omitted_lot_details(): void
+    {
+        $property = Property::factory()->create([
+            'type' => 'Hunian',
+            'price' => 275000000,
+            'status' => 'Terpesan',
+            'land_area' => 72,
+            'building_area' => 45,
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->put(route('admin.properties.update', $property), [
+                'title' => 'Perumahan Diperbarui',
+                'location' => 'Bogor',
+                'address' => 'Kabupaten Bogor, Jawa Barat',
+                'description' => 'Deskripsi terbaru.',
+                'facilities' => 'Taman',
+            ])
+            ->assertRedirect(route('admin.dashboard'));
+
+        $property->refresh();
+
+        $this->assertSame('Hunian', $property->type);
+        $this->assertSame(275000000, $property->price);
+        $this->assertSame('Terpesan', $property->status);
+        $this->assertSame(72, $property->land_area);
+        $this->assertSame(45, $property->building_area);
+    }
+
     public function test_invalid_image_upload_is_rejected_without_creating_a_property(): void
     {
         Storage::fake('public');
@@ -232,9 +287,6 @@ class AdminDashboardTest extends TestCase
         ], $overrides);
     }
 
-    /**
-     * @return \App\Models\Property
-     */
     private function createProperty(array $overrides = []): Property
     {
         $attributes = $this->propertyAttributes($overrides);

@@ -96,6 +96,7 @@ const findLineCoordinates = (scores, start, end, minimumScore, maxGap = 2) => {
 
 export default function Inventory({ property }) {
     const [editingBlockId, setEditingBlockId] = useState(null);
+    const [blockFormOpen, setBlockFormOpen] = useState(false);
     const [activeBlockId, setActiveBlockId] = useState(null);
     const [editingLotId, setEditingLotId] = useState(null);
     const [lotFormOpen, setLotFormOpen] = useState(false);
@@ -105,6 +106,7 @@ export default function Inventory({ property }) {
     const [siteplanDetectionError, setSiteplanDetectionError] = useState('');
     const [siteplanInputVersion, setSiteplanInputVersion] = useState(0);
     const [editingNearbyPlaceId, setEditingNearbyPlaceId] = useState(null);
+    const [nearbyPlaceFormOpen, setNearbyPlaceFormOpen] = useState(false);
     const { flash } = usePage().props;
     const siteplanForm = useForm({ siteplan_image: null, remove_siteplan: false });
     const blockForm = useForm({ name: '' });
@@ -131,12 +133,14 @@ export default function Inventory({ property }) {
 
     const startCreatingBlock = () => {
         setEditingBlockId(null);
+        setBlockFormOpen(true);
         blockForm.reset();
         blockForm.clearErrors();
     };
 
     const editBlock = (block) => {
         setEditingBlockId(block.id);
+        setBlockFormOpen(true);
         blockForm.setData('name', block.name);
         blockForm.clearErrors();
     };
@@ -148,6 +152,7 @@ export default function Inventory({ property }) {
             onSuccess: () => {
                 blockForm.reset();
                 setEditingBlockId(null);
+                setBlockFormOpen(false);
             },
         };
 
@@ -247,6 +252,7 @@ export default function Inventory({ property }) {
 
     const startCreatingNearbyPlace = () => {
         setEditingNearbyPlaceId(null);
+        setNearbyPlaceFormOpen(true);
         nearbyPlaceForm.setData({
             name: '',
             category: '',
@@ -259,6 +265,7 @@ export default function Inventory({ property }) {
 
     const editNearbyPlace = (place) => {
         setEditingNearbyPlaceId(place.id);
+        setNearbyPlaceFormOpen(true);
         nearbyPlaceForm.setData({
             name: place.name,
             category: place.category,
@@ -276,6 +283,7 @@ export default function Inventory({ property }) {
             onSuccess: () => {
                 setEditingNearbyPlaceId(null);
                 nearbyPlaceForm.reset();
+                setNearbyPlaceFormOpen(false);
             },
         };
 
@@ -917,28 +925,37 @@ export default function Inventory({ property }) {
                         </button>
                     </div>
 
-                    <form onSubmit={submitBlock} className="flex flex-wrap items-end gap-3 border-y border-slate-100 py-4">
-                        <label className="min-w-60 flex-1 text-sm font-medium text-slate-700">
-                            {editingBlockId ? 'Nama blok' : 'Nama blok baru'}
-                            <input
-                                value={blockForm.data.name}
-                                onChange={(event) => blockForm.setData('name', event.target.value)}
-                                maxLength={80}
-                                required
-                                className="mt-1.5 block w-full border border-slate-300 px-3 py-2 text-sm focus:border-[#C5A059] focus:outline-none"
-                                placeholder="Contoh: Blok A"
-                            />
-                            {blockForm.errors.name && <span className="mt-1 block text-xs text-red-600">{blockForm.errors.name}</span>}
-                        </label>
-                        <button type="submit" disabled={blockForm.processing} className="bg-[#0F2537] px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50">
-                            {editingBlockId ? 'Simpan blok' : 'Tambah blok'}
-                        </button>
-                        {editingBlockId && (
-                            <button type="button" onClick={startCreatingBlock} className="px-3 py-2 text-sm text-slate-500 hover:text-slate-800">
+                    {(blockFormOpen || editingBlockId) && (
+                        <form onSubmit={submitBlock} className="flex flex-wrap items-end gap-3 border-y border-slate-100 py-4">
+                            <label className="min-w-60 flex-1 text-sm font-medium text-slate-700">
+                                {editingBlockId ? 'Nama blok' : 'Nama blok baru'}
+                                <input
+                                    value={blockForm.data.name}
+                                    onChange={(event) => blockForm.setData('name', event.target.value)}
+                                    maxLength={80}
+                                    required
+                                    className="mt-1.5 block w-full border border-slate-300 px-3 py-2 text-sm focus:border-[#C5A059] focus:outline-none"
+                                    placeholder="Contoh: Blok A"
+                                />
+                                {blockForm.errors.name && <span className="mt-1 block text-xs text-red-600">{blockForm.errors.name}</span>}
+                            </label>
+                            <button type="submit" disabled={blockForm.processing} className="bg-[#0F2537] px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50">
+                                {editingBlockId ? 'Simpan blok' : 'Tambah blok'}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setBlockFormOpen(false);
+                                    setEditingBlockId(null);
+                                    blockForm.reset();
+                                    blockForm.clearErrors();
+                                }}
+                                className="px-3 py-2 text-sm text-slate-500 hover:text-slate-800"
+                            >
                                 Batal
                             </button>
-                        )}
-                    </form>
+                        </form>
+                    )}
 
                     <div className="space-y-5">
                         {property.residential_blocks.map((block) => (
@@ -1025,49 +1042,58 @@ export default function Inventory({ property }) {
                         </button>
                     </div>
 
-                    <form onSubmit={submitNearbyPlace} className="grid gap-4 border-y border-slate-100 py-4 sm:grid-cols-2 lg:grid-cols-4">
-                        {[
-                            ['name', 'Nama fasilitas', 'text'],
-                            ['category', 'Kategori', 'text'],
-                            ['distance', 'Jarak', 'text'],
-                            ['sort_order', 'Urutan', 'number'],
-                        ].map(([name, label, type]) => (
-                            <label key={name} className="text-sm font-medium text-slate-700">
-                                {label}
+                    {(nearbyPlaceFormOpen || editingNearbyPlaceId) && (
+                        <form onSubmit={submitNearbyPlace} className="grid gap-4 border-y border-slate-100 py-4 sm:grid-cols-2 lg:grid-cols-4">
+                            {[
+                                ['name', 'Nama fasilitas', 'text'],
+                                ['category', 'Kategori', 'text'],
+                                ['distance', 'Jarak', 'text'],
+                                ['sort_order', 'Urutan', 'number'],
+                            ].map(([name, label, type]) => (
+                                <label key={name} className="text-sm font-medium text-slate-700">
+                                    {label}
+                                    <input
+                                        type={type}
+                                        min={type === 'number' ? 0 : undefined}
+                                        value={nearbyPlaceForm.data[name]}
+                                        onChange={(event) => nearbyPlaceForm.setData(name, event.target.value)}
+                                        required={name === 'name' || name === 'category'}
+                                        placeholder={name === 'distance' ? 'Contoh: 5 menit' : name === 'category' ? 'Contoh: Pendidikan' : name === 'name' ? 'Contoh: SDN 1 Bogor' : '0'}
+                                        className="mt-1.5 block w-full border border-slate-300 px-3 py-2 text-sm focus:border-[#C5A059] focus:outline-none"
+                                    />
+                                    {nearbyPlaceForm.errors[name] && <span className="mt-1 block text-xs text-red-600">{nearbyPlaceForm.errors[name]}</span>}
+                                </label>
+                            ))}
+                            <label className="text-sm font-medium text-slate-700 sm:col-span-2 lg:col-span-4">
+                                Tautan Google Maps
                                 <input
-                                    type={type}
-                                    min={type === 'number' ? 0 : undefined}
-                                    value={nearbyPlaceForm.data[name]}
-                                    onChange={(event) => nearbyPlaceForm.setData(name, event.target.value)}
-                                    required={name === 'name' || name === 'category'}
-                                    placeholder={name === 'distance' ? 'Contoh: 5 menit' : name === 'category' ? 'Contoh: Pendidikan' : name === 'name' ? 'Contoh: SDN 1 Bogor' : '0'}
+                                    type="url"
+                                    value={nearbyPlaceForm.data.maps_url}
+                                    onChange={(event) => nearbyPlaceForm.setData('maps_url', event.target.value)}
+                                    placeholder="https://www.google.com/maps/search/..."
                                     className="mt-1.5 block w-full border border-slate-300 px-3 py-2 text-sm focus:border-[#C5A059] focus:outline-none"
                                 />
-                                {nearbyPlaceForm.errors[name] && <span className="mt-1 block text-xs text-red-600">{nearbyPlaceForm.errors[name]}</span>}
+                                {nearbyPlaceForm.errors.maps_url && <span className="mt-1 block text-xs text-red-600">{nearbyPlaceForm.errors.maps_url}</span>}
                             </label>
-                        ))}
-                        <label className="text-sm font-medium text-slate-700 sm:col-span-2 lg:col-span-4">
-                            Tautan Google Maps
-                            <input
-                                type="url"
-                                value={nearbyPlaceForm.data.maps_url}
-                                onChange={(event) => nearbyPlaceForm.setData('maps_url', event.target.value)}
-                                placeholder="https://www.google.com/maps/search/..."
-                                className="mt-1.5 block w-full border border-slate-300 px-3 py-2 text-sm focus:border-[#C5A059] focus:outline-none"
-                            />
-                            {nearbyPlaceForm.errors.maps_url && <span className="mt-1 block text-xs text-red-600">{nearbyPlaceForm.errors.maps_url}</span>}
-                        </label>
-                        <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-4">
-                            <button type="submit" disabled={nearbyPlaceForm.processing} className="bg-[#0F2537] px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50">
-                                {editingNearbyPlaceId ? 'Simpan fasilitas' : 'Tambah fasilitas'}
-                            </button>
-                            {editingNearbyPlaceId && (
-                                <button type="button" onClick={startCreatingNearbyPlace} className="px-3 py-2 text-sm text-slate-500 hover:text-slate-800">
+                            <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-4">
+                                <button type="submit" disabled={nearbyPlaceForm.processing} className="bg-[#0F2537] px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50">
+                                    {editingNearbyPlaceId ? 'Simpan fasilitas' : 'Tambah fasilitas'}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setNearbyPlaceFormOpen(false);
+                                        setEditingNearbyPlaceId(null);
+                                        nearbyPlaceForm.reset();
+                                        nearbyPlaceForm.clearErrors();
+                                    }}
+                                    className="px-3 py-2 text-sm text-slate-500 hover:text-slate-800"
+                                >
                                     Batal
                                 </button>
-                            )}
-                        </div>
-                    </form>
+                            </div>
+                        </form>
+                    )}
 
                     {property.nearby_places?.length > 0 ? (
                         <div className="grid gap-3 sm:grid-cols-2">

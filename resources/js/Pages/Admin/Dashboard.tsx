@@ -37,7 +37,6 @@ import {
 } from '@/Components/ui/Dialog';
 import { Input } from '@/Components/ui/Input';
 import { Label } from '@/Components/ui/Label';
-import { Select } from '@/Components/ui/Select';
 import {
     Table,
     TableBody,
@@ -52,39 +51,13 @@ const emptyPropertyForm = () => ({
     title: '',
     location: '',
     address: '',
-    type: 'Subsidi',
-    price: '',
-    status: 'Tersedia',
-    land_area: '',
-    building_area: '',
-    bedrooms: 2,
-    bathrooms: 1,
-    certificate: 'SHM',
-    year_built: '2026',
     description: '',
     facilities: '',
     main_image: null,
-    main_image_url: '',
     gallery_images: [],
     gallery_images_keep: [],
-    gallery_image_urls: [],
     siteplan_image: null,
-    siteplan_image_url: '',
-    maps_embed_url: '',
 });
-
-const formatRupiah = (amount) =>
-    new Intl.NumberFormat('id-ID', {
-        style: 'currency',
-        currency: 'IDR',
-        maximumFractionDigits: 0,
-    }).format(Number(amount) || 0);
-
-const formatPriceInput = (amount) => {
-    const digits = String(amount ?? '').replace(/\D/g, '');
-
-    return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-};
 
 const imageUrl = (image) => {
     if (!image) {
@@ -98,13 +71,6 @@ const statusVariant = {
     Tersedia: 'success',
     Terpesan: 'warning',
     Terjual: 'muted',
-};
-
-const propertyTypeLabel = {
-    Subsidi: 'Rumah Subsidi',
-    Hunian: 'Hunian',
-    Komersial: 'Komersial',
-    Kavling: 'Kavling',
 };
 
 const getWhatsAppUrl = (phone, name) => {
@@ -143,25 +109,12 @@ export default function Dashboard({ properties, inquiries, statistics }) {
             title: property.title,
             location: property.location,
             address: property.address,
-            type: property.type,
-            price: property.price,
-            status: property.status,
-            land_area: property.land_area,
-            building_area: property.building_area,
-            bedrooms: property.bedrooms,
-            bathrooms: property.bathrooms,
-            certificate: property.certificate,
-            year_built: property.year_built,
             description: property.description,
             facilities: (property.facilities || []).join(', '),
             main_image: null,
-            main_image_url: property.main_image?.startsWith('http') ? property.main_image : '',
             gallery_images: [],
             gallery_images_keep: property.gallery_images || [],
-            gallery_image_urls: [],
             siteplan_image: null,
-            siteplan_image_url: property.siteplan_image?.startsWith('http') ? property.siteplan_image : '',
-            maps_embed_url: property.maps_embed_url || '',
             _method: 'put',
         });
         form.clearErrors();
@@ -203,29 +156,6 @@ export default function Dashboard({ properties, inquiries, statistics }) {
     const markInquiryContacted = (inquiry) => {
         router.patch(route('admin.inquiries.update', inquiry.id), {}, {
             preserveScroll: true,
-        });
-    };
-
-    const handlePriceChange = (event) => {
-        const input = event.currentTarget;
-        const cursorPosition = input.selectionStart ?? input.value.length;
-        const digitsBeforeCursor = (input.value.slice(0, cursorPosition).match(/\d/g) || []).length;
-        const price = input.value.replace(/\D/g, '');
-        const formattedPrice = formatPriceInput(price);
-
-        form.setData('price', price);
-        requestAnimationFrame(() => {
-            let nextCursorPosition = 0;
-            let digitsAtCursor = 0;
-
-            while (nextCursorPosition < formattedPrice.length && digitsAtCursor < digitsBeforeCursor) {
-                if (/\d/.test(formattedPrice[nextCursorPosition])) {
-                    digitsAtCursor += 1;
-                }
-                nextCursorPosition += 1;
-            }
-
-            input.setSelectionRange(nextCursorPosition, nextCursorPosition);
         });
     };
 
@@ -408,8 +338,6 @@ export default function Dashboard({ properties, inquiries, statistics }) {
                                                     <TableRow className="hover:bg-transparent">
                                                         <TableHead className="pl-6">Properti</TableHead>
                                                         <TableHead>Lokasi</TableHead>
-                                                        <TableHead>Tipe</TableHead>
-                                                        <TableHead>Harga</TableHead>
                                                         <TableHead>Status</TableHead>
                                                         <TableHead className="pr-6 text-right">Aksi</TableHead>
                                                     </TableRow>
@@ -436,12 +364,6 @@ export default function Dashboard({ properties, inquiries, statistics }) {
                                                                     {property.location}
                                                                 </span>
                                                             </TableCell>
-                                                            <TableCell>
-                                                                <Badge variant={property.type === 'Subsidi' ? 'gold' : 'outline'}>
-                                                                    {propertyTypeLabel[property.type] || property.type}
-                                                                </Badge>
-                                                            </TableCell>
-                                                            <TableCell className="whitespace-nowrap font-semibold">{formatRupiah(property.price)}</TableCell>
                                                             <TableCell>
                                                                 <Badge variant={statusVariant[property.status] || 'muted'}>{property.status}</Badge>
                                                             </TableCell>
@@ -481,7 +403,7 @@ export default function Dashboard({ properties, inquiries, statistics }) {
                                                     ))}
                                                     {properties.length === 0 && (
                                                         <TableRow>
-                                                            <TableCell colSpan={6} className="py-16 text-center text-slate-500">
+                                                            <TableCell colSpan={4} className="py-16 text-center text-slate-500">
                                                                 Belum ada properti. Tambahkan properti pertama untuk memulai katalog.
                                                             </TableCell>
                                                         </TableRow>
@@ -637,20 +559,6 @@ export default function Dashboard({ properties, inquiries, statistics }) {
                                 />,
                             )}
                             {showField(
-                                'Tipe Properti',
-                                'type',
-                                <Select
-                                    id="property-type"
-                                    value={form.data.type}
-                                    onChange={(event) => form.setData('type', event.target.value)}
-                                >
-                                    <option value="Subsidi">Rumah Subsidi</option>
-                                    <option value="Hunian">Hunian</option>
-                                    <option value="Komersial">Komersial</option>
-                                    <option value="Kavling">Kavling</option>
-                                </Select>,
-                            )}
-                            {showField(
                                 'Alamat Lengkap',
                                 'address',
                                 <Textarea
@@ -661,106 +569,6 @@ export default function Dashboard({ properties, inquiries, statistics }) {
                                     required
                                 />,
                                 true,
-                            )}
-                            {showField(
-                                'Harga (Rupiah)',
-                                'price',
-                                <div className="relative">
-                                    <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm font-semibold text-slate-500">
-                                        Rp
-                                    </span>
-                                    <Input
-                                        id="property-price"
-                                        type="text"
-                                        inputMode="numeric"
-                                        value={formatPriceInput(form.data.price)}
-                                        onChange={handlePriceChange}
-                                        placeholder="166.000.000"
-                                        className="pl-10"
-                                        required
-                                    />
-                                </div>,
-                            )}
-                            {showField(
-                                'Status',
-                                'status',
-                                <Select
-                                    id="property-status"
-                                    value={form.data.status}
-                                    onChange={(event) => form.setData('status', event.target.value)}
-                                >
-                                    <option value="Tersedia">Tersedia</option>
-                                    <option value="Terpesan">Terpesan</option>
-                                    <option value="Terjual">Terjual</option>
-                                </Select>,
-                            )}
-                            {showField(
-                                'Luas Tanah (m²)',
-                                'land_area',
-                                <Input
-                                    id="property-land_area"
-                                    type="number"
-                                    min="0"
-                                    value={form.data.land_area}
-                                    onChange={(event) => form.setData('land_area', event.target.value)}
-                                    required
-                                />,
-                            )}
-                            {showField(
-                                'Luas Bangunan (m²)',
-                                'building_area',
-                                <Input
-                                    id="property-building_area"
-                                    type="number"
-                                    min="0"
-                                    value={form.data.building_area}
-                                    onChange={(event) => form.setData('building_area', event.target.value)}
-                                    required
-                                />,
-                            )}
-                            {showField(
-                                'Kamar Tidur',
-                                'bedrooms',
-                                <Input
-                                    id="property-bedrooms"
-                                    type="number"
-                                    min="0"
-                                    value={form.data.bedrooms}
-                                    onChange={(event) => form.setData('bedrooms', event.target.value)}
-                                    required
-                                />,
-                            )}
-                            {showField(
-                                'Kamar Mandi',
-                                'bathrooms',
-                                <Input
-                                    id="property-bathrooms"
-                                    type="number"
-                                    min="0"
-                                    value={form.data.bathrooms}
-                                    onChange={(event) => form.setData('bathrooms', event.target.value)}
-                                    required
-                                />,
-                            )}
-                            {showField(
-                                'Sertifikat',
-                                'certificate',
-                                <Input
-                                    id="property-certificate"
-                                    value={form.data.certificate}
-                                    onChange={(event) => form.setData('certificate', event.target.value)}
-                                    required
-                                />,
-                            )}
-                            {showField(
-                                'Tahun Bangun',
-                                'year_built',
-                                <Input
-                                    id="property-year_built"
-                                    value={form.data.year_built}
-                                    onChange={(event) => form.setData('year_built', event.target.value)}
-                                    required
-                                />,
                             )}
                             {showField(
                                 'Deskripsi',
@@ -775,7 +583,7 @@ export default function Dashboard({ properties, inquiries, statistics }) {
                                 true,
                             )}
                             {showField(
-                                'Fasilitas (pisahkan dengan koma)',
+                                'Fasilitas Umum (pisahkan dengan koma)',
                                 'facilities',
                                 <Textarea
                                     id="property-facilities"
@@ -799,31 +607,14 @@ export default function Dashboard({ properties, inquiries, statistics }) {
                                     id="property-main_image"
                                     type="file"
                                     accept="image/jpeg,image/png,image/webp"
+                                    required={!editingProperty?.main_image}
                                     onChange={(event) => {
                                         form.setData('main_image', event.target.files?.[0] || null);
-                                        if (event.target.files?.[0]) {
-                                            form.setData('main_image_url', '');
-                                        }
                                     }}
                                     className="h-auto py-2"
                                 />
                                 <p className="mt-2 text-xs text-slate-500">JPG, PNG, atau WEBP, maksimal 5 MB.</p>
                                 {form.errors.main_image && <p className="mt-1.5 text-xs font-medium text-red-600">{form.errors.main_image}</p>}
-                                {showField(
-                                    'Atau URL gambar utama',
-                                    'main_image_url',
-                                    <Input
-                                        id="property-main_image_url"
-                                        value={form.data.main_image_url}
-                                        onChange={(event) => {
-                                            form.setData('main_image_url', event.target.value);
-                                            if (event.target.value) {
-                                                form.setData('main_image', null);
-                                            }
-                                        }}
-                                        placeholder="https://..."
-                                    />,
-                                )}
                             </div>
                             <div className="sm:col-span-2">
                                 <Label htmlFor="property-gallery_images" className="mb-2 block">Galeri Foto</Label>
@@ -858,23 +649,15 @@ export default function Dashboard({ properties, inquiries, statistics }) {
                                 />
                                 <p className="mt-2 text-xs text-slate-500">Pilih beberapa foto sekaligus, maksimal 20 foto.</p>
                                 {form.errors.gallery_images && <p className="mt-1.5 text-xs font-medium text-red-600">{form.errors.gallery_images}</p>}
-                                {showField(
-                                    'Tambahkan URL foto galeri (pisahkan dengan koma)',
-                                    'gallery_image_urls',
-                                    <Textarea
-                                        id="property-gallery_image_urls"
-                                        value={form.data.gallery_image_urls.join(', ')}
-                                        onChange={(event) => form.setData(
-                                            'gallery_image_urls',
-                                            event.target.value.split(',').map((url) => url.trim()).filter(Boolean),
-                                        )}
-                                        rows={2}
-                                        placeholder="https://..., https://..."
-                                    />,
-                                )}
                             </div>
                             <div className="sm:col-span-2">
                                 <Label htmlFor="property-siteplan_image" className="mb-2 block">Gambar Denah / Siteplan (opsional)</Label>
+                                {editingProperty?.siteplan_image && (
+                                    <div className="mb-3 flex items-center gap-3">
+                                        <img src={imageUrl(editingProperty.siteplan_image)} alt="" className="h-14 w-20 object-cover" />
+                                        <span className="text-xs text-slate-500">Siteplan saat ini</span>
+                                    </div>
+                                )}
                                 <Input
                                     key={`siteplan-${fileInputVersion}`}
                                     id="property-siteplan_image"
@@ -884,28 +667,7 @@ export default function Dashboard({ properties, inquiries, statistics }) {
                                     className="h-auto py-2"
                                 />
                                 {form.errors.siteplan_image && <p className="mt-1.5 text-xs font-medium text-red-600">{form.errors.siteplan_image}</p>}
-                                {showField(
-                                    'Atau URL siteplan',
-                                    'siteplan_image_url',
-                                    <Input
-                                        id="property-siteplan_image_url"
-                                        value={form.data.siteplan_image_url}
-                                        onChange={(event) => form.setData('siteplan_image_url', event.target.value)}
-                                        placeholder="https://..."
-                                    />,
-                                )}
                             </div>
-                            {showField(
-                                'URL Google Maps (opsional)',
-                                'maps_embed_url',
-                                <Input
-                                    id="property-maps_embed_url"
-                                    value={form.data.maps_embed_url}
-                                    onChange={(event) => form.setData('maps_embed_url', event.target.value)}
-                                    placeholder="https://www.google.com/maps/embed?..."
-                                />,
-                                true,
-                            )}
                         </div>
                         <DialogFooter>
                             <Button variant="outline" type="button" onClick={() => setPropertyDialogOpen(false)}>
