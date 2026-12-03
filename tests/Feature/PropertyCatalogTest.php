@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Property;
+use App\Models\ResidentialLot;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -22,6 +23,39 @@ class PropertyCatalogTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Welcome')
                 ->has('properties', 6)
+            );
+    }
+
+    public function test_homepage_uses_the_lowest_lot_price_as_the_housing_starting_price(): void
+    {
+        $housingProperty = Property::factory()->create([
+            'type' => 'Hunian',
+            'price' => 500000000,
+        ]);
+        $firstBlock = $housingProperty->residentialBlocks()->create(['name' => 'Blok A']);
+        $secondBlock = $housingProperty->residentialBlocks()->create(['name' => 'Blok B']);
+        ResidentialLot::factory()->for($firstBlock, 'residentialBlock')->create(['price' => 250000000]);
+        ResidentialLot::factory()->for($secondBlock, 'residentialBlock')->create(['price' => 210000000]);
+        Property::factory()->create([
+            'type' => 'Subsidi',
+            'price' => 180000000,
+        ]);
+        Property::factory()->create([
+            'type' => 'Komersial',
+            'price' => 850000000,
+        ]);
+        Property::factory()->create([
+            'type' => 'Hunian',
+            'price' => 0,
+        ]);
+
+        $this->get('/')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('properties.0.starting_price', 210000000)
+                ->where('properties.1.starting_price', 180000000)
+                ->where('properties.2.starting_price', 850000000)
+                ->where('properties.3.starting_price', null)
             );
     }
 

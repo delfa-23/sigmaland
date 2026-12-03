@@ -87,7 +87,7 @@ function PropertyCard({ property }) {
                     </div>
                 )}
                 <div className="flex items-end justify-between gap-3 pt-4">
-                    <div><span className="block text-[10px] text-slate-500">Harga mulai</span><strong className="mt-1 block text-base text-[#0F2537]">{formatPrice(property.price)}</strong></div>
+                    <div><span className="block text-[10px] text-slate-500">Harga mulai</span><strong className="mt-1 block text-base text-[#0F2537]">{property.starting_price === null ? 'Belum tersedia' : formatPrice(property.starting_price)}</strong></div>
                     <Link href={`/properties/${property.slug}`} className="inline-flex items-center gap-1 text-xs font-bold text-[#0F2537]">Detail <ArrowUpRight size={15} /></Link>
                 </div>
             </div>

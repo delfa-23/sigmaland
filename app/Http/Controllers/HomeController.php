@@ -40,6 +40,7 @@ class HomeController extends Controller
                 'description',
                 'main_image',
             ])
+            ->withMin('residentialLots as starting_price', 'price')
             ->when(
                 $filters['location'] !== '',
                 fn ($query) => $query->where('location', 'like', '%'.$filters['location'].'%'),
@@ -59,6 +60,15 @@ class HomeController extends Controller
             )
             ->orderBy('id')
             ->get();
+
+        $properties->each(function (Property $property): void {
+            if (
+                ! $property->isHousingDevelopment()
+                || ($property->starting_price === null && $property->price > 0)
+            ) {
+                $property->setAttribute('starting_price', $property->price);
+            }
+        });
 
         return Inertia::render('Welcome', [
             'properties' => $properties,
