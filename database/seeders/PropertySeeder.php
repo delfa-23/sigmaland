@@ -1,0 +1,166 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Property;
+use Illuminate\Database\Seeder;
+
+class PropertySeeder extends Seeder
+{
+    public function run(): void
+    {
+        $properties = [
+            [
+                'title' => 'Griya Asri Bogor',
+                'slug' => 'griya-asri-bogor',
+                'location' => 'Cibungbulang, Bogor',
+                'address' => 'Cibungbulang, Kabupaten Bogor, Jawa Barat',
+                'type' => 'Subsidi',
+                'price' => 166000000,
+                'status' => 'Tersedia',
+                'land_area' => 60,
+                'building_area' => 30,
+                'bedrooms' => 2,
+                'bathrooms' => 1,
+                'certificate' => 'SHM',
+                'year_built' => '2026',
+                'description' => 'Rumah subsidi satu lantai dengan tata ruang fungsional dan suasana lingkungan yang nyaman untuk keluarga.',
+                'facilities' => ['Ruang keluarga', 'Carport', 'Jalan lingkungan', 'Area hijau'],
+                'main_image' => 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=85',
+                'gallery_images' => [
+                    'https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?auto=format&fit=crop&w=900&q=85',
+                    'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=900&q=85',
+                ],
+                'siteplan_image' => null,
+                'maps_embed_url' => null,
+            ],
+            [
+                'title' => 'Taman Harmoni Cirebon',
+                'slug' => 'taman-harmoni-cirebon',
+                'location' => 'Sumber, Cirebon',
+                'address' => 'Sumber, Kabupaten Cirebon, Jawa Barat',
+                'type' => 'Subsidi',
+                'price' => 172000000,
+                'status' => 'Tersedia',
+                'land_area' => 60,
+                'building_area' => 30,
+                'bedrooms' => 2,
+                'bathrooms' => 1,
+                'certificate' => 'SHM',
+                'year_built' => '2026',
+                'description' => 'Hunian sederhana dengan ruang yang terang, taman depan, dan akses praktis untuk kebutuhan sehari-hari.',
+                'facilities' => ['Taman depan', 'Carport', 'Jalan lingkungan', 'Area bermain'],
+                'main_image' => 'https://images.unsplash.com/photo-1600047509807-ba8f99d2cdde?auto=format&fit=crop&w=1200&q=85',
+                'gallery_images' => [
+                    'https://images.unsplash.com/photo-1600566753190-17f0baa2a6c3?auto=format&fit=crop&w=900&q=85',
+                    'https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=900&q=85',
+                ],
+                'siteplan_image' => null,
+                'maps_embed_url' => null,
+            ],
+            [
+                'title' => 'Cendana Residence',
+                'slug' => 'cendana-residence',
+                'location' => 'Karawang Barat, Karawang',
+                'address' => 'Karawang Barat, Kabupaten Karawang, Jawa Barat',
+                'type' => 'Hunian',
+                'price' => 485000000,
+                'status' => 'Tersedia',
+                'land_area' => 90,
+                'building_area' => 60,
+                'bedrooms' => 3,
+                'bathrooms' => 2,
+                'certificate' => 'SHM',
+                'year_built' => '2026',
+                'description' => 'Rumah keluarga bergaya kontemporer dengan ruang berkumpul yang lapang dan pencahayaan alami.',
+                'facilities' => ['Keamanan 24 jam', 'Taman lingkungan', 'Carport', 'Ruang keluarga'],
+                'main_image' => 'https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=1200&q=85',
+                'gallery_images' => [
+                    'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=900&q=85',
+                    'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=900&q=85',
+                ],
+                'siteplan_image' => null,
+                'maps_embed_url' => null,
+            ],
+            [
+                'title' => 'Ruko Sagara Niaga',
+                'slug' => 'ruko-sagara-niaga',
+                'location' => 'Cikarang, Bekasi',
+                'address' => 'Cikarang, Kabupaten Bekasi, Jawa Barat',
+                'type' => 'Komersial',
+                'price' => 920000000,
+                'status' => 'Tersedia',
+                'land_area' => 72,
+                'building_area' => 96,
+                'bedrooms' => 0,
+                'bathrooms' => 2,
+                'certificate' => 'SHM',
+                'year_built' => '2026',
+                'description' => 'Ruko dua lantai dengan fasad modern dan ruang fleksibel untuk usaha, kantor, maupun layanan profesional.',
+                'facilities' => ['Dua lantai', 'Area parkir', 'Fasad komersial', 'Akses jalan utama'],
+                'main_image' => 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=85',
+                'gallery_images' => [
+                    'https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=900&q=85',
+                    'https://images.unsplash.com/photo-1497366811353-6870744d04b2?auto=format&fit=crop&w=900&q=85',
+                ],
+                'siteplan_image' => null,
+                'maps_embed_url' => null,
+            ],
+            [
+                'title' => 'Kavling Puspa Raya',
+                'slug' => 'kavling-puspa-raya',
+                'location' => 'Parung, Bogor',
+                'address' => 'Parung, Kabupaten Bogor, Jawa Barat',
+                'type' => 'Kavling',
+                'price' => 275000000,
+                'status' => 'Tersedia',
+                'land_area' => 120,
+                'building_area' => 0,
+                'bedrooms' => 0,
+                'bathrooms' => 0,
+                'certificate' => 'SHM',
+                'year_built' => '2026',
+                'description' => 'Kavling siap bangun untuk mewujudkan rumah sesuai kebutuhan, dengan akses kawasan yang terus berkembang.',
+                'facilities' => ['Akses jalan', 'Kavling terukur', 'Jaringan listrik', 'Lingkungan berkembang'],
+                'main_image' => 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=85',
+                'gallery_images' => [
+                    'https://images.unsplash.com/photo-1449158743715-0a90ebb6d2d8?auto=format&fit=crop&w=900&q=85',
+                    'https://images.unsplash.com/photo-1470770841072-f978cf4d019e?auto=format&fit=crop&w=900&q=85',
+                ],
+                'siteplan_image' => null,
+                'maps_embed_url' => null,
+            ],
+            [
+                'title' => 'Nawasena Garden',
+                'slug' => 'nawasena-garden',
+                'location' => 'Sukmajaya, Depok',
+                'address' => 'Sukmajaya, Kota Depok, Jawa Barat',
+                'type' => 'Hunian',
+                'price' => 735000000,
+                'status' => 'Tersedia',
+                'land_area' => 105,
+                'building_area' => 78,
+                'bedrooms' => 3,
+                'bathrooms' => 2,
+                'certificate' => 'SHM',
+                'year_built' => '2026',
+                'description' => 'Hunian modern dua lantai dengan area keluarga yang nyaman dan ruang ekstra untuk bertumbuh.',
+                'facilities' => ['Keamanan lingkungan', 'Taman bersama', 'Carport', 'Dua lantai'],
+                'main_image' => 'https://images.unsplash.com/photo-1600566753190-17f0baa2a6c3?auto=format&fit=crop&w=1200&q=85',
+                'gallery_images' => [
+                    'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=900&q=85',
+                    'https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?auto=format&fit=crop&w=900&q=85',
+                ],
+                'siteplan_image' => null,
+                'maps_embed_url' => null,
+            ],
+        ];
+
+        foreach ($properties as $property) {
+            Property::updateOrCreate(
+                ['slug' => $property['slug']],
+                $property,
+            );
+        }
+    }
+}
