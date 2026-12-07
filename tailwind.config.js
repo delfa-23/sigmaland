@@ -15,6 +15,8 @@ export default {
             fontFamily: {
                 sans: ['DM Sans', ...defaultTheme.fontFamily.sans],
                 serif: ['Cormorant Garamond', ...defaultTheme.fontFamily.serif],
+                poppins: ['Poppins', ...defaultTheme.fontFamily.sans],
+                display: ['"Extenda 50 Mega"', 'Oswald', ...defaultTheme.fontFamily.sans],
             },
         },
     },

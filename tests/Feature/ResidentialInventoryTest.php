@@ -181,6 +181,33 @@ class ResidentialInventoryTest extends TestCase
         );
     }
 
+    public function test_admin_can_append_multiple_large_siteplan_images(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('properties/existing-siteplan.jpg', 'existing');
+        $property = Property::factory()->create([
+            'siteplan_image' => 'properties/existing-siteplan.jpg',
+            'siteplan_images' => ['properties/existing-siteplan.jpg'],
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('admin.properties.siteplan.update', $property), [
+                'siteplan_images' => [
+                    UploadedFile::fake()->image('siteplan-one.jpg')->size(6000),
+                    UploadedFile::fake()->image('siteplan-two.jpg'),
+                ],
+            ])
+            ->assertRedirect(route('admin.properties.inventory', $property));
+
+        $property->refresh();
+
+        $this->assertCount(3, $property->siteplan_images);
+        $this->assertSame('properties/existing-siteplan.jpg', $property->siteplan_image);
+        Storage::disk('public')->assertExists($property->siteplan_images[0]);
+        Storage::disk('public')->assertExists($property->siteplan_images[1]);
+        Storage::disk('public')->assertExists($property->siteplan_images[2]);
+    }
+
     public function test_invalid_marker_coordinates_and_partial_coordinate_pairs_are_rejected(): void
     {
         $property = Property::factory()->create();

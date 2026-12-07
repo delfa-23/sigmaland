@@ -88,6 +88,32 @@ class AdminDashboardTest extends TestCase
         $this->assertSame(['Carport', 'taman'], $property->facilities);
     }
 
+    public function test_admin_can_upload_large_property_and_multiple_siteplan_images(): void
+    {
+        Storage::fake('public');
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('admin.properties.store'), $this->propertyAttributes([
+                'main_image' => UploadedFile::fake()->image('cover.jpg')->size(6000),
+                'main_image_url' => '',
+                'gallery_images' => [UploadedFile::fake()->image('gallery.jpg')->size(6000)],
+                'siteplan_images' => [
+                    UploadedFile::fake()->image('siteplan-one.jpg')->size(6000),
+                    UploadedFile::fake()->image('siteplan-two.jpg'),
+                ],
+            ]))
+            ->assertRedirect(route('admin.dashboard'));
+
+        $property = Property::query()->where('title', 'Rumah Contoh')->firstOrFail();
+
+        Storage::disk('public')->assertExists($property->main_image);
+        Storage::disk('public')->assertExists($property->gallery_images[0]);
+        $this->assertCount(2, $property->siteplan_images);
+        $this->assertSame($property->siteplan_images[0], $property->siteplan_image);
+        Storage::disk('public')->assertExists($property->siteplan_images[0]);
+        Storage::disk('public')->assertExists($property->siteplan_images[1]);
+    }
+
     public function test_admin_can_create_a_property_using_an_image_url(): void
     {
         $this->actingAs(User::factory()->create())

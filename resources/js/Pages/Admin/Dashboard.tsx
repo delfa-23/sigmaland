@@ -56,7 +56,8 @@ const emptyPropertyForm = () => ({
     main_image: null,
     gallery_images: [],
     gallery_images_keep: [],
-    siteplan_image: null,
+    siteplan_images: [],
+    siteplan_images_keep: [],
 });
 
 const imageUrl = (image) => {
@@ -114,7 +115,11 @@ export default function Dashboard({ properties, inquiries, statistics }) {
             main_image: null,
             gallery_images: [],
             gallery_images_keep: property.gallery_images || [],
-            siteplan_image: null,
+            siteplan_images: [],
+            siteplan_images_keep: [...new Set([
+                property.siteplan_image,
+                ...(property.siteplan_images || []),
+            ].filter(Boolean))],
             _method: 'put',
         });
         form.clearErrors();
@@ -613,7 +618,7 @@ export default function Dashboard({ properties, inquiries, statistics }) {
                                     }}
                                     className="h-auto py-2"
                                 />
-                                <p className="mt-2 text-xs text-slate-500">JPG, PNG, atau WEBP, maksimal 5 MB.</p>
+                                <p className="mt-2 text-xs text-slate-500">Pilih gambar JPG, PNG, atau WEBP.</p>
                                 {form.errors.main_image && <p className="mt-1.5 text-xs font-medium text-red-600">{form.errors.main_image}</p>}
                             </div>
                             <div className="sm:col-span-2">
@@ -647,26 +652,42 @@ export default function Dashboard({ properties, inquiries, statistics }) {
                                     onChange={(event) => form.setData('gallery_images', Array.from(event.target.files || []))}
                                     className="h-auto py-2"
                                 />
-                                <p className="mt-2 text-xs text-slate-500">Pilih beberapa foto sekaligus, maksimal 20 foto.</p>
+                                <p className="mt-2 text-xs text-slate-500">Pilih satu atau beberapa foto.</p>
                                 {form.errors.gallery_images && <p className="mt-1.5 text-xs font-medium text-red-600">{form.errors.gallery_images}</p>}
                             </div>
                             <div className="sm:col-span-2">
-                                <Label htmlFor="property-siteplan_image" className="mb-2 block">Gambar Denah / Siteplan (opsional)</Label>
-                                {editingProperty?.siteplan_image && (
-                                    <div className="mb-3 flex items-center gap-3">
-                                        <img src={imageUrl(editingProperty.siteplan_image)} alt="" className="h-14 w-20 object-cover" />
-                                        <span className="text-xs text-slate-500">Siteplan saat ini</span>
+                                <Label htmlFor="property-siteplan_images" className="mb-2 block">Gambar Denah / Siteplan (opsional)</Label>
+                                {form.data.siteplan_images_keep.length > 0 && (
+                                    <div className="mb-3 flex flex-wrap gap-3">
+                                        {form.data.siteplan_images_keep.map((image) => (
+                                            <div key={image} className="relative">
+                                                <img src={imageUrl(image)} alt="" className="h-16 w-24 object-cover" />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => form.setData(
+                                                        'siteplan_images_keep',
+                                                        form.data.siteplan_images_keep.filter((keptImage) => keptImage !== image),
+                                                    )}
+                                                    aria-label="Hapus gambar siteplan"
+                                                    className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-white"
+                                                >
+                                                    <Trash2 size={12} />
+                                                </button>
+                                            </div>
+                                        ))}
                                     </div>
                                 )}
                                 <Input
                                     key={`siteplan-${fileInputVersion}`}
-                                    id="property-siteplan_image"
+                                    id="property-siteplan_images"
                                     type="file"
                                     accept="image/jpeg,image/png,image/webp"
-                                    onChange={(event) => form.setData('siteplan_image', event.target.files?.[0] || null)}
+                                    multiple
+                                    onChange={(event) => form.setData('siteplan_images', Array.from(event.target.files || []))}
                                     className="h-auto py-2"
                                 />
-                                {form.errors.siteplan_image && <p className="mt-1.5 text-xs font-medium text-red-600">{form.errors.siteplan_image}</p>}
+                                <p className="mt-2 text-xs text-slate-500">Pilih satu atau beberapa gambar siteplan.</p>
+                                {form.errors.siteplan_images && <p className="mt-1.5 text-xs font-medium text-red-600">{form.errors.siteplan_images}</p>}
                             </div>
                         </div>
                         <DialogFooter>

@@ -4,11 +4,12 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Property;
+use App\Models\PropertyNearbyPlace;
 use App\Models\ResidentialBlock;
 use App\Models\ResidentialLot;
-use App\Models\PropertyNearbyPlace;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -38,36 +39,42 @@ class ResidentialInventoryController extends Controller
         $this->ensureHousingDevelopment($property);
 
         $validated = $request->validate([
-            'siteplan_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'siteplan_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp'],
+            'siteplan_images' => ['nullable', 'array'],
+            'siteplan_images.*' => ['image', 'mimes:jpg,jpeg,png,webp'],
             'remove_siteplan' => ['nullable', 'boolean'],
         ]);
 
-        $previousPath = $property->siteplan_image;
-        $storedPath = null;
+        $previousPaths = $this->storedSiteplanPaths($property);
+        $storedPaths = [];
 
         try {
+            $siteplanImages = ($validated['remove_siteplan'] ?? false)
+                ? []
+                : $this->storedSiteplanPaths($property);
+
             if ($request->hasFile('siteplan_image')) {
-                $storedPath = $request->file('siteplan_image')->store('properties', 'public');
-
-                if ($storedPath === false) {
-                    $storedPath = null;
-
-                    throw new RuntimeException('Gambar siteplan gagal disimpan.');
+                $siteplanImages = [
+                    $this->storeSiteplanImage($request->file('siteplan_image'), $storedPaths),
+                ];
+            } else {
+                foreach ($request->file('siteplan_images', []) as $image) {
+                    $siteplanImages[] = $this->storeSiteplanImage($image, $storedPaths);
                 }
-
-                $property->update(['siteplan_image' => $storedPath]);
-            } elseif ($validated['remove_siteplan'] ?? false) {
-                $property->update(['siteplan_image' => null]);
             }
+
+            $siteplanImages = array_values(array_unique($siteplanImages));
+            $property->update([
+                'siteplan_image' => $siteplanImages[0] ?? null,
+                'siteplan_images' => $siteplanImages,
+            ]);
         } catch (Throwable $exception) {
-            $this->deleteStoredImage($storedPath);
+            $this->deleteStoredImages($storedPaths);
 
             throw $exception;
         }
 
-        if ($previousPath !== $property->siteplan_image) {
-            $this->deleteStoredImage($previousPath);
-        }
+        $this->deleteStoredImages(array_diff($previousPaths, $this->storedSiteplanPaths($property)));
 
         return to_route('admin.properties.inventory', $property)
             ->with('success', 'Siteplan berhasil diperbarui.');
@@ -258,16 +265,45 @@ class ResidentialInventoryController extends Controller
         abort_unless($block->property_id === $property->id, 404);
     }
 
-    private function deleteStoredImage(?string $path): void
+    private function storeSiteplanImage(UploadedFile $image, array &$storedPaths): string
     {
-        if (! is_string($path) || ! str_starts_with($path, 'properties/')) {
-            return;
+        $path = $image->store('properties', 'public');
+
+        if ($path === false) {
+            throw new RuntimeException('Gambar siteplan gagal disimpan.');
         }
 
+        $storedPaths[] = $path;
+
+        return $path;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function storedSiteplanPaths(Property $property): array
+    {
+        return collect([
+            $property->siteplan_image,
+            ...($property->siteplan_images ?? []),
+        ])
+            ->filter(fn (?string $path): bool => is_string($path) && str_starts_with($path, 'properties/'))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  array<int, string>  $paths
+     */
+    private function deleteStoredImages(array $paths): void
+    {
         $disk = Storage::disk('public');
 
-        if ($disk->exists($path) && ! $disk->delete($path)) {
-            throw new RuntimeException("File siteplan gagal dihapus: {$path}");
+        foreach (array_unique($paths) as $path) {
+            if (str_starts_with($path, 'properties/') && $disk->exists($path) && ! $disk->delete($path)) {
+                throw new RuntimeException("File siteplan gagal dihapus: {$path}");
+            }
         }
     }
 }

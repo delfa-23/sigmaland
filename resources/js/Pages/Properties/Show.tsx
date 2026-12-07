@@ -49,8 +49,19 @@ const formatPrice = (price) =>
         maximumFractionDigits: 0,
     }).format(price);
 
-const siteplanImageUrl = (image) =>
-    image?.startsWith('http') ? image : `/storage/${image.replace(/^\/+/, '')}`;
+const imageUrl = (image) => {
+    if (!image) {
+        return null;
+    }
+
+    if (image.startsWith('http://') || image.startsWith('https://')) {
+        return image;
+    }
+
+    const path = image.replace(/^\/+/, '');
+
+    return path.startsWith('storage/') ? `/${path}` : `/storage/${path}`;
+};
 
 function getLocalDate() {
     const date = new Date();
@@ -62,6 +73,11 @@ function getLocalDate() {
 
 export default function Show({ property, relatedProperties }) {
     const galleryImages = [property.main_image, ...(property.gallery_images ?? [])].filter(Boolean);
+    const siteplanImages = [...new Set([
+        property.siteplan_image,
+        ...(property.siteplan_images ?? []),
+    ].filter(Boolean))];
+    const primarySiteplanImage = siteplanImages[0];
     const [activeImage, setActiveImage] = useState(galleryImages[0] ?? property.main_image);
     const [selectedLotId, setSelectedLotId] = useState(null);
     const [inquiry, setInquiry] = useState({
@@ -94,7 +110,7 @@ export default function Show({ property, relatedProperties }) {
         event.preventDefault();
 
         const message = [
-            `Halo PT SIGMALAND, saya ingin berkonsultasi mengenai ${property.title}.`,
+            `Halo PT. Mulia Berkah Berdaya, saya ingin berkonsultasi mengenai ${property.title}.`,
             '',
             `Nama: ${inquiry.name.trim()}`,
             `Rencana survei: ${inquiry.visitDate}`,
@@ -109,47 +125,67 @@ export default function Show({ property, relatedProperties }) {
         `https://www.google.com/maps?q=${encodeURIComponent(property.address)}&output=embed`;
     const siteplanContent = (
         <>
-            {property.siteplan_image ? (
+            {primarySiteplanImage ? (
                 isHousingDevelopment ? (
-                    <div className="relative mx-auto w-fit max-w-full border border-slate-200 bg-slate-50">
-                        <img
-                            src={siteplanImageUrl(property.siteplan_image)}
-                            alt={`Denah atau siteplan ${property.title}`}
-                            className="mx-auto block max-h-[75vh] max-w-full object-contain"
-                            loading="lazy"
-                        />
-                        {residentialBlocks.flatMap((block) => block.residential_lots
-                            .filter((lot) => lot.x_coordinate !== null && lot.y_coordinate !== null)
-                            .map((lot) => (
-                                <button
-                                    key={lot.id}
-                                    type="button"
-                                    aria-label={`Lot ${lot.lot_number}, status ${lot.status}`}
-                                    aria-pressed={selectedLotId === lot.id}
-                                    onClick={() => setSelectedLotId(lot.id)}
-                                    style={{
-                                        left: `${Number(lot.x_coordinate) - (Number(lot.rectangle_width) || 1.8) / 2}%`,
-                                        top: `${Number(lot.y_coordinate) - (Number(lot.rectangle_height) || 1.8) / 2}%`,
-                                        width: `${Number(lot.rectangle_width) || 1.8}%`,
-                                        height: `${Number(lot.rectangle_height) || 1.8}%`,
-                                    }}
-                                    className={`absolute grid place-items-center border border-white text-[7px] font-bold text-white shadow ${statusVariants[lot.status] === 'success' ? 'bg-emerald-600/75' : statusVariants[lot.status] === 'warning' ? 'bg-amber-500/75' : 'bg-slate-600/75'} ${selectedLotId === lot.id ? 'ring-2 ring-[#0F2537]' : ''}`}
-                                >
-                                    {lot.lot_number}
-                                </button>
-                            )))}
+                    <div className="space-y-4">
+                        <div className="relative mx-auto w-fit max-w-full border border-slate-200 bg-slate-50">
+                            <img
+                                src={imageUrl(primarySiteplanImage)}
+                                alt={`Denah atau siteplan ${property.title}`}
+                                className="mx-auto block max-h-[75vh] max-w-full object-contain"
+                                loading="lazy"
+                            />
+                            {residentialBlocks.flatMap((block) => block.residential_lots
+                                .filter((lot) => lot.x_coordinate !== null && lot.y_coordinate !== null)
+                                .map((lot) => (
+                                    <button
+                                        key={lot.id}
+                                        type="button"
+                                        aria-label={`Lot ${lot.lot_number}, status ${lot.status}`}
+                                        aria-pressed={selectedLotId === lot.id}
+                                        onClick={() => setSelectedLotId(lot.id)}
+                                        style={{
+                                            left: `${Number(lot.x_coordinate) - (Number(lot.rectangle_width) || 1.8) / 2}%`,
+                                            top: `${Number(lot.y_coordinate) - (Number(lot.rectangle_height) || 1.8) / 2}%`,
+                                            width: `${Number(lot.rectangle_width) || 1.8}%`,
+                                            height: `${Number(lot.rectangle_height) || 1.8}%`,
+                                        }}
+                                        className={`absolute grid place-items-center border border-white text-[7px] font-bold text-white shadow ${statusVariants[lot.status] === 'success' ? 'bg-emerald-600/75' : statusVariants[lot.status] === 'warning' ? 'bg-amber-500/75' : 'bg-slate-600/75'} ${selectedLotId === lot.id ? 'ring-2 ring-[#013f18]' : ''}`}
+                                    >
+                                        {lot.lot_number}
+                                    </button>
+                                )))}
+                        </div>
+                        {siteplanImages.length > 1 && (
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                {siteplanImages.slice(1).map((image, index) => (
+                                    <img
+                                        key={`${image}-${index}`}
+                                        src={imageUrl(image)}
+                                        alt={`Siteplan tambahan ${index + 1} ${property.title}`}
+                                        className="max-h-[520px] w-full border border-slate-200 object-contain"
+                                        loading="lazy"
+                                    />
+                                ))}
+                            </div>
+                        )}
                     </div>
                 ) : (
-                    <img
-                        src={siteplanImageUrl(property.siteplan_image)}
-                        alt={`Denah atau siteplan ${property.title}`}
-                        className="max-h-[520px] w-full border border-slate-200 object-contain"
-                        loading="lazy"
-                    />
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        {siteplanImages.map((image, index) => (
+                            <img
+                                key={`${image}-${index}`}
+                                src={imageUrl(image)}
+                                alt={`Denah atau siteplan ${property.title}${index ? ` ${index + 1}` : ''}`}
+                                className="max-h-[520px] w-full border border-slate-200 object-contain"
+                                loading="lazy"
+                            />
+                        ))}
+                    </div>
                 )
             ) : (
                 <div className="border border-dashed border-slate-300 bg-slate-50 px-5 py-12 text-center">
-                    <Building2 size={26} className="mx-auto text-[#A88339]" />
+                    <Building2 size={26} className="mx-auto text-[#013f18]" />
                     <p className="mt-3 text-sm text-slate-600">Denah atau siteplan belum tersedia.</p>
                     <p className="mt-1 text-xs text-slate-500">Hubungi tim kami untuk informasi lebih lanjut.</p>
                 </div>
@@ -157,7 +193,7 @@ export default function Show({ property, relatedProperties }) {
             {isHousingDevelopment && residentialBlocks.length > 0 && (
                 <div className="mt-6 space-y-5">
                     {selectedLot && (
-                        <div className="border border-[#C5A059] bg-amber-50 px-4 py-3 text-sm text-[#0F2537]">
+                        <div className="border border-[#013f18] bg-amber-50 px-4 py-3 text-sm text-[#013f18]">
                             <strong>Lot {selectedLot.lot_number}</strong>
                             <span className="mx-2 text-slate-400">·</span>
                             {selectedLot.status}
@@ -171,7 +207,7 @@ export default function Show({ property, relatedProperties }) {
                     <div className="grid gap-4 sm:grid-cols-2">
                         {residentialBlocks.map((block) => (
                             <section key={block.id} className="border border-slate-200">
-                                <h3 className="border-b border-slate-200 bg-slate-50 px-4 py-3 font-semibold text-[#0F2537]">
+                                <h3 className="border-b border-slate-200 bg-slate-50 px-4 py-3 font-display font-medium text-[#013f18]">
                                     {block.name}
                                 </h3>
                                 {block.residential_lots.length > 0 ? (
@@ -184,7 +220,7 @@ export default function Show({ property, relatedProperties }) {
                                                     className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-slate-50 ${selectedLotId === lot.id ? 'bg-amber-50' : ''}`}
                                                 >
                                                     <span className="min-w-0">
-                                                        <span className="block font-medium text-[#0F2537]">Lot {lot.lot_number}</span>
+                                                        <span className="block font-medium text-[#013f18]">Lot {lot.lot_number}</span>
                                                         <span className="mt-1 block text-xs text-slate-500">
                                                             LT {lot.land_area} m² · LB {lot.building_area} m² · {lot.bedrooms} KT · {lot.bathrooms} KM
                                                         </span>
@@ -214,21 +250,21 @@ export default function Show({ property, relatedProperties }) {
             <main className="bg-white">
                 <div className="mx-auto max-w-7xl px-5 pt-7 sm:px-8">
                     <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                        <Link href="/" className="transition hover:text-[#A88339]">Home</Link>
+                        <Link href="/" className="transition hover:text-[#013f18]">Home</Link>
                         <span aria-hidden="true">/</span>
-                        <Link href="/#catalog" className="transition hover:text-[#A88339]">Katalog Properti</Link>
+                        <Link href="/#catalog" className="transition hover:text-[#013f18]">Katalog Properti</Link>
                         <span aria-hidden="true">/</span>
-                        <span aria-current="page" className="font-medium text-[#0F2537]">{property.title}</span>
+                        <span aria-current="page" className="font-medium text-[#013f18]">{property.title}</span>
                     </nav>
 
                     <section className="mt-6 grid gap-3 lg:grid-cols-[minmax(0,1fr)_112px]">
                         <div className="relative min-h-[300px] overflow-hidden bg-slate-100 sm:min-h-[440px] lg:min-h-[510px]">
                             <img
-                                src={activeImage}
+                                src={imageUrl(activeImage)}
                                 alt={property.title}
                                 className="absolute inset-0 h-full w-full object-cover"
                             />
-                            <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-4 bg-gradient-to-t from-[#0F2537]/80 to-transparent px-5 pb-5 pt-16 sm:px-7 sm:pb-7">
+                            <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-4 bg-gradient-to-t from-[#013f18]/80 to-transparent px-5 pb-5 pt-16 sm:px-7 sm:pb-7">
                                 <div className="flex flex-wrap gap-2">
                                     <Badge variant={statusVariants[property.status] ?? 'muted'}>
                                         {property.status}
@@ -247,10 +283,10 @@ export default function Show({ property, relatedProperties }) {
                                     aria-label={`Tampilkan foto ${index + 1} dari ${property.title}`}
                                     aria-pressed={activeImage === image}
                                     onClick={() => setActiveImage(image)}
-                                    className={`relative aspect-[4/3] overflow-hidden bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A059] lg:aspect-auto lg:min-h-0 ${activeImage === image ? 'ring-2 ring-inset ring-[#C5A059]' : ''}`}
+                                    className={`relative aspect-[4/3] overflow-hidden bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#013f18] lg:aspect-auto lg:min-h-0 ${activeImage === image ? 'ring-2 ring-inset ring-[#013f18]' : ''}`}
                                 >
                                     <img
-                                        src={image}
+                                        src={imageUrl(image)}
                                         alt=""
                                         loading="lazy"
                                         className="h-full w-full object-cover transition duration-300 hover:scale-105"
@@ -267,15 +303,15 @@ export default function Show({ property, relatedProperties }) {
                                     {property.status}
                                 </Badge>
                             </div>
-                            <h1 className="mt-4 font-serif text-4xl font-semibold leading-tight text-[#0F2537] sm:text-5xl">
+                            <h1 className="mt-4 font-serif text-4xl font-semibold leading-tight text-[#013f18] sm:text-5xl">
                                 {property.title}
                             </h1>
                             <p className="mt-3 flex items-start gap-2 text-sm leading-6 text-slate-600">
-                                <MapPin size={17} className="mt-0.5 shrink-0 text-[#C5A059]" />
+                                <MapPin size={17} className="mt-0.5 shrink-0 text-[#013f18]" />
                                 <span>{property.address}</span>
                             </p>
                             {selectedLot && (
-                                <p className="mt-4 inline-flex items-center gap-2 bg-amber-50 px-3 py-1.5 text-sm font-medium text-[#0F2537]">
+                                <p className="mt-4 inline-flex items-center gap-2 bg-amber-50 px-3 py-1.5 text-sm font-medium text-[#013f18]">
                                     Lot {selectedLot.lot_number} dipilih
                                     <span className="text-slate-400">·</span>
                                     {selectedLot.status}
@@ -289,14 +325,14 @@ export default function Show({ property, relatedProperties }) {
                                             ? 'Harga mulai'
                                             : 'Harga properti'}
                                 </span>
-                                <p className="mt-1 text-3xl font-bold tracking-tight text-[#0F2537] sm:text-4xl">
+                                <p className="mt-1 text-3xl font-bold tracking-tight text-[#013f18] sm:text-4xl">
                                     {formatPrice(displayedPrice)}
                                 </p>
                             </div>
                             {isHousingDevelopment && (
                                 <a
                                     href="#siteplan"
-                                    className="mt-5 inline-flex min-h-11 items-center gap-2 bg-[#C5A059] px-4 py-2 text-sm font-semibold text-[#0F2537] transition hover:bg-[#d5b776]"
+                                    className="mt-5 inline-flex min-h-11 items-center gap-2 bg-[#013f18] px-4 py-2 text-sm font-semibold text-[#f9f0e4] transition hover:opacity-90"
                                 >
                                     Lihat siteplan & pilih kavling <ArrowDown size={16} />
                                 </a>
@@ -305,12 +341,12 @@ export default function Show({ property, relatedProperties }) {
                             <div className="mt-8 grid grid-cols-2 border-l border-t border-slate-200 sm:grid-cols-3">
                                 {specifications.map(({ label, value, icon: Icon }) => (
                                     <div key={label} className="flex min-h-[88px] items-center gap-3 border-b border-r border-slate-200 px-3 py-4 sm:px-4">
-                                        <span className="grid size-9 shrink-0 place-items-center bg-slate-50 text-[#A88339]">
+                                        <span className="grid size-9 shrink-0 place-items-center bg-slate-50 text-[#013f18]">
                                             <Icon size={18} strokeWidth={1.7} />
                                         </span>
                                         <span className="min-w-0">
                                             <span className="block text-[11px] text-slate-500">{label}</span>
-                                            <strong className="mt-1 block truncate text-sm font-semibold text-[#0F2537]">{value}</strong>
+                                            <strong className="mt-1 block truncate text-sm font-semibold text-[#013f18]">{value}</strong>
                                         </span>
                                     </div>
                                 ))}
@@ -324,13 +360,13 @@ export default function Show({ property, relatedProperties }) {
                             {isHousingDevelopment && (
                                 <section
                                     id="siteplan"
-                                    className="mt-10 scroll-mt-32 overflow-hidden border-2 border-[#C5A059] bg-white shadow-sm"
+                                    className="mt-10 scroll-mt-32 overflow-hidden border-2 border-[#013f18] bg-white shadow-sm"
                                 >
-                                    <div className="bg-[#0F2537] px-5 py-5 text-white sm:px-6">
+                                    <div className="bg-[#013f18] px-5 py-5 text-white sm:px-6">
                                         <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#E3C47C]">
                                             Pilih kavling
                                         </p>
-                                        <h2 className="mt-1 font-serif text-2xl font-semibold">
+                                        <h2 className="mt-1 font-display text-4xl font-medium sm:text-5xl">
                                             Lihat siteplan dan pilih lot
                                         </h2>
                                         <p className="mt-2 text-sm leading-6 text-slate-200">
@@ -342,7 +378,7 @@ export default function Show({ property, relatedProperties }) {
                             )}
 
                             <section className="mt-10">
-                                <h2 className="mb-4 font-serif text-2xl font-semibold text-[#0F2537]">Informasi Properti</h2>
+                                <h2 className="mb-4 font-display text-4xl font-medium text-[#013f18] sm:text-5xl">Informasi Properti</h2>
                                 <Tabs defaultValue="description">
                                     <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
                                         <TabsTrigger value="description" className="px-3 sm:px-4">Deskripsi</TabsTrigger>
@@ -356,7 +392,7 @@ export default function Show({ property, relatedProperties }) {
                                             {property.description}
                                         </p>
                                         <p className="mt-4 text-xs leading-5 text-slate-500">
-                                            Harga dan ketersediaan dapat berubah. Silakan konfirmasi informasi terbaru kepada tim SIGMALAND.
+                                            Harga dan ketersediaan dapat berubah. Silakan konfirmasi informasi terbaru kepada tim Mulia Berkah Berdaya.
                                         </p>
                                     </TabsContent>
                                     <TabsContent value="facilities">
@@ -364,7 +400,7 @@ export default function Show({ property, relatedProperties }) {
                                             <ul className="grid gap-3 sm:grid-cols-2">
                                                 {property.facilities.map((facility) => (
                                                     <li key={facility} className="flex items-center gap-2 text-sm text-slate-600">
-                                                        <Check size={16} className="shrink-0 text-[#A88339]" />
+                                                        <Check size={16} className="shrink-0 text-[#013f18]" />
                                                         {facility}
                                                     </li>
                                                 ))}
@@ -381,8 +417,8 @@ export default function Show({ property, relatedProperties }) {
 
                             <section className="mt-12">
                                 <div className="mb-5">
-                                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#A88339]">Lokasi Properti</p>
-                                    <h2 className="mt-2 font-serif text-2xl font-semibold text-[#0F2537]">Jelajahi area sekitar.</h2>
+                                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#013f18]">Lokasi Properti</p>
+                                    <h2 className="mt-2 font-display text-4xl font-medium text-[#013f18] sm:text-5xl">Jelajahi area sekitar.</h2>
                                 </div>
                                 <div className="overflow-hidden border border-slate-200 bg-slate-100">
                                     <iframe
@@ -394,7 +430,7 @@ export default function Show({ property, relatedProperties }) {
                                         allowFullScreen
                                     />
                                 </div>
-                                <h3 className="mt-6 text-sm font-semibold text-[#0F2537]">Fasilitas umum terdekat</h3>
+                                <h3 className="mt-6 font-display text-2xl font-medium text-[#013f18]">Fasilitas umum terdekat</h3>
                                 {property.nearby_places?.length > 0 ? (
                                     <div className="mt-4 grid gap-3 sm:grid-cols-2">
                                         {property.nearby_places.map((place) => {
@@ -407,10 +443,10 @@ export default function Show({ property, relatedProperties }) {
                                                     href={mapsUrl}
                                                     target="_blank"
                                                     rel="noreferrer"
-                                                    className="flex items-center justify-between gap-3 border border-slate-200 bg-white p-3 transition hover:border-[#C5A059]"
+                                                    className="flex items-center justify-between gap-3 border border-slate-200 bg-white p-3 transition hover:border-[#013f18]"
                                                 >
                                                     <span className="min-w-0">
-                                                        <span className="block text-[10px] font-bold uppercase tracking-wide text-[#94712f]">{place.category}</span>
+                                                        <span className="block text-[10px] font-bold uppercase tracking-wide text-[#013f18]">{place.category}</span>
                                                         <span className="mt-1 block text-sm text-slate-700">{place.name}</span>
                                                         {place.distance && <span className="mt-1 block text-xs text-slate-500">{place.distance}</span>}
                                                     </span>
@@ -429,12 +465,12 @@ export default function Show({ property, relatedProperties }) {
                             <Card className="shadow-sm">
                                 <CardHeader className="border-b border-slate-100">
                                     <div className="flex items-center gap-3">
-                                        <span className="grid size-11 shrink-0 place-items-center bg-[#0F2537] text-[#C5A059]">
+                                        <span className="grid size-11 shrink-0 place-items-center bg-[#013f18] text-[#f9f0e4]">
                                             <Building2 size={21} />
                                         </span>
                                         <div>
-                                            <CardTitle>Tim Marketing</CardTitle>
-                                            <CardDescription className="mt-1">PT SIGMALAND</CardDescription>
+                                            <CardTitle className="font-display text-2xl font-medium">Tim Marketing</CardTitle>
+                                            <CardDescription className="mt-1">PT. Mulia Berkah Berdaya</CardDescription>
                                         </div>
                                     </div>
                                     <p className="pt-3 text-sm leading-6 text-slate-600">
@@ -444,7 +480,7 @@ export default function Show({ property, relatedProperties }) {
                                 <CardContent className="pt-5">
                                     <a
                                         href="#inquiry-form"
-                                        className="inline-flex min-h-11 w-full items-center justify-center gap-2 bg-[#C5A059] px-4 text-sm font-semibold text-[#0F2537] transition hover:bg-[#d5b776]"
+                                        className="inline-flex min-h-11 w-full items-center justify-center gap-2 bg-[#013f18] px-4 text-sm font-semibold text-[#f9f0e4] transition hover:opacity-90"
                                     >
                                         Isi form konsultasi <ArrowUpRight size={16} />
                                     </a>
@@ -489,7 +525,7 @@ export default function Show({ property, relatedProperties }) {
                                                 placeholder="Tambahkan pertanyaan atau catatan"
                                                 value={inquiry.message}
                                                 onChange={(event) => setInquiry((current) => ({ ...current, message: event.target.value }))}
-                                                className="w-full resize-y border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:border-[#C5A059] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A059]/25"
+                                                className="w-full resize-y border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:border-[#013f18] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#013f18]/25"
                                             />
                                         </div>
                                         <Button type="submit" variant="default" className="w-full">
@@ -508,10 +544,10 @@ export default function Show({ property, relatedProperties }) {
                         <section className="border-t border-slate-200 py-12 sm:py-16">
                             <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
                                 <div>
-                                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#A88339]">Pilihan Lain</p>
-                                    <h2 className="mt-2 font-serif text-3xl font-semibold text-[#0F2537]">Properti terkait</h2>
+                                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#013f18]">Pilihan Lain</p>
+                                    <h2 className="mt-2 font-display text-5xl font-medium text-[#013f18] sm:text-6xl">Properti terkait</h2>
                                 </div>
-                                <Link href="/#catalog" className="inline-flex items-center gap-2 text-sm font-semibold text-[#0F2537] hover:text-[#A88339]">
+                                <Link href="/#catalog" className="inline-flex items-center gap-2 text-sm font-semibold text-[#013f18] hover:text-[#013f18]">
                                     Kembali ke katalog <ArrowLeft size={15} />
                                 </Link>
                             </div>
@@ -520,7 +556,7 @@ export default function Show({ property, relatedProperties }) {
                                     <Card key={relatedProperty.id} className="group overflow-hidden transition hover:shadow-lg">
                                         <Link href={`/properties/${relatedProperty.slug}`} className="block aspect-[16/10] overflow-hidden bg-slate-100">
                                             <img
-                                                src={relatedProperty.main_image}
+                                                src={imageUrl(relatedProperty.main_image)}
                                                 alt={relatedProperty.title}
                                                 loading="lazy"
                                                 className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
@@ -533,7 +569,7 @@ export default function Show({ property, relatedProperties }) {
                                                 </Badge>
                                             </div>
                                             <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-500">
-                                                <MapPin size={14} className="text-[#A88339]" />
+                                                <MapPin size={14} className="text-[#013f18]" />
                                                 {relatedProperty.location}
                                             </p>
                                             <CardTitle className="mt-2">{relatedProperty.title}</CardTitle>
@@ -541,7 +577,7 @@ export default function Show({ property, relatedProperties }) {
                                                 <strong className="text-sm">{formatPrice(relatedProperty.price)}</strong>
                                                 <Link
                                                     href={`/properties/${relatedProperty.slug}`}
-                                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F2537] hover:text-[#A88339]"
+                                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#013f18] hover:text-[#013f18]"
                                                 >
                                                     Lihat detail <ArrowUpRight size={14} />
                                                 </Link>
@@ -566,14 +602,14 @@ export default function Show({ property, relatedProperties }) {
                         <DialogContent className="max-w-xl">
                             <DialogHeader className="flex items-start justify-between gap-4">
                                 <div>
-                                    <DialogTitle>Detail Kavling {selectedLot.lot_number}</DialogTitle>
+                                    <DialogTitle className="font-display text-3xl font-medium">Detail Kavling {selectedLot.lot_number}</DialogTitle>
                                     <p className="mt-1 text-sm text-slate-500">{selectedBlock?.name}</p>
                                 </div>
                                 <button
                                     type="button"
                                     aria-label="Tutup detail kavling"
                                     onClick={() => setSelectedLotId(null)}
-                                    className="grid size-9 shrink-0 place-items-center text-slate-500 transition hover:bg-slate-100 hover:text-[#0F2537]"
+                                    className="grid size-9 shrink-0 place-items-center text-slate-500 transition hover:bg-slate-100 hover:text-[#013f18]"
                                 >
                                     <X size={18} />
                                 </button>
@@ -583,7 +619,7 @@ export default function Show({ property, relatedProperties }) {
                                     <Badge variant={statusVariants[selectedLot.status] ?? 'muted'}>
                                         {selectedLot.status}
                                     </Badge>
-                                    <span className="text-xl font-bold text-[#0F2537]">
+                                    <span className="text-xl font-bold text-[#013f18]">
                                         {formatPrice(selectedLot.price)}
                                     </span>
                                 </div>
@@ -597,12 +633,12 @@ export default function Show({ property, relatedProperties }) {
                                         { label: 'Kamar mandi', value: selectedLot.bathrooms, icon: Bath },
                                     ].map(({ label, value, icon: Icon }) => (
                                         <div key={label} className="flex items-center gap-3 border border-slate-200 p-3">
-                                            <span className="grid size-9 shrink-0 place-items-center bg-slate-50 text-[#A88339]">
+                                            <span className="grid size-9 shrink-0 place-items-center bg-slate-50 text-[#013f18]">
                                                 <Icon size={17} />
                                             </span>
                                             <span>
                                                 <span className="block text-xs text-slate-500">{label}</span>
-                                                <strong className="mt-0.5 block text-sm font-semibold text-[#0F2537]">{value}</strong>
+                                                <strong className="mt-0.5 block text-sm font-semibold text-[#013f18]">{value}</strong>
                                             </span>
                                         </div>
                                     ))}

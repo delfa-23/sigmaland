@@ -108,7 +108,7 @@ export default function Inventory({ property }) {
     const [editingNearbyPlaceId, setEditingNearbyPlaceId] = useState(null);
     const [nearbyPlaceFormOpen, setNearbyPlaceFormOpen] = useState(false);
     const { flash } = usePage().props;
-    const siteplanForm = useForm({ siteplan_image: null, remove_siteplan: false });
+    const siteplanForm = useForm({ siteplan_images: [], remove_siteplan: false });
     const blockForm = useForm({ name: '' });
     const lotForm = useForm(emptyLotForm());
     const nearbyPlaceForm = useForm({
@@ -751,24 +751,25 @@ export default function Inventory({ property }) {
                     <form onSubmit={submitSiteplan} className="space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
                         <div>
                             <h2 className="text-lg font-semibold text-[#0F2537]">Gambar siteplan</h2>
-                            <p className="mt-1 text-sm text-slate-500">Format JPG, PNG, atau WebP, maksimal 5 MB.</p>
+                            <p className="mt-1 text-sm text-slate-500">Pilih satu atau beberapa gambar JPG, PNG, atau WebP.</p>
                         </div>
                         {property.siteplan_image && (
-                            <img src={imageUrl(property.siteplan_image)} alt="" className="max-h-44 w-full border border-slate-200 object-contain" />
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                {[...new Set([property.siteplan_image, ...(property.siteplan_images || [])])].map((image) => (
+                                    <img key={image} src={imageUrl(image)} alt="" className="max-h-44 w-full border border-slate-200 object-contain" />
+                                ))}
+                            </div>
                         )}
                         <input
                             key={siteplanInputVersion}
                             type="file"
                             accept="image/jpeg,image/png,image/webp"
-                            onChange={(event) => {
-                                siteplanForm.setData({
-                                    siteplan_image: event.target.files?.[0] ?? null,
-                                    remove_siteplan: false,
-                                });
-                            }}
+                            multiple
+                            onChange={(event) => siteplanForm.setData('siteplan_images', Array.from(event.target.files || []))}
                             className="block w-full text-sm file:mr-3 file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium"
                         />
-                        {siteplanForm.errors.siteplan_image && <p className="text-xs text-red-600">{siteplanForm.errors.siteplan_image}</p>}
+                        {siteplanForm.errors.siteplan_images && <p className="text-xs text-red-600">{siteplanForm.errors.siteplan_images}</p>}
+                        {siteplanForm.errors['siteplan_images.0'] && <p className="text-xs text-red-600">{siteplanForm.errors['siteplan_images.0']}</p>}
                         {property.siteplan_image && (
                             <label className="flex items-center gap-2 text-sm text-slate-600">
                                 <input

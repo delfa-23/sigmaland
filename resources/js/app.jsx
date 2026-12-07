@@ -5,9 +5,11 @@ import { createRoot } from 'react-dom/client';
 
 const configuredAppName = import.meta.env.VITE_APP_NAME;
 const appName =
-    configuredAppName && configuredAppName !== 'Laravel'
+    configuredAppName &&
+    configuredAppName !== 'Laravel' &&
+    configuredAppName !== 'SIGMALAND Property'
         ? configuredAppName
-        : 'SIGMALAND Property';
+        : 'PT. Mulia Berkah Berdaya';
 
 const pages = import.meta.glob('./Pages/**/*.{jsx,tsx}');
 

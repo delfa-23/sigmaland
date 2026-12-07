@@ -30,6 +30,7 @@ class Property extends Model
         'main_image',
         'gallery_images',
         'siteplan_image',
+        'siteplan_images',
         'maps_embed_url',
     ];
 
@@ -38,6 +39,7 @@ class Property extends Model
         return [
             'facilities' => 'array',
             'gallery_images' => 'array',
+            'siteplan_images' => 'array',
         ];
     }
 
