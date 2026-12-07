@@ -155,6 +155,39 @@ class AdminDashboardTest extends TestCase
         Storage::disk('public')->assertExists($property->main_image);
     }
 
+    public function test_admin_can_update_property_without_siteplan_fields_and_keeps_existing_siteplans(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('properties/siteplan-main.jpg', 'main siteplan');
+        Storage::disk('public')->put('properties/siteplan-detail.jpg', 'detail siteplan');
+        $property = Property::factory()->create([
+            'siteplan_image' => 'properties/siteplan-main.jpg',
+            'siteplan_images' => [
+                'properties/siteplan-main.jpg',
+                'properties/siteplan-detail.jpg',
+            ],
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->put(route('admin.properties.update', $property), [
+                'title' => 'Perumahan Diperbarui',
+                'location' => $property->location,
+                'address' => $property->address,
+                'description' => $property->description,
+            ])
+            ->assertRedirect(route('admin.dashboard'));
+
+        $property->refresh();
+
+        $this->assertSame('properties/siteplan-main.jpg', $property->siteplan_image);
+        $this->assertSame([
+            'properties/siteplan-main.jpg',
+            'properties/siteplan-detail.jpg',
+        ], $property->siteplan_images);
+        Storage::disk('public')->assertExists('properties/siteplan-main.jpg');
+        Storage::disk('public')->assertExists('properties/siteplan-detail.jpg');
+    }
+
     public function test_admin_can_update_a_property_without_overwriting_omitted_lot_details(): void
     {
         $property = Property::factory()->create([
