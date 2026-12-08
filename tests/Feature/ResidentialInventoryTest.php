@@ -273,6 +273,29 @@ class ResidentialInventoryTest extends TestCase
         Storage::disk('public')->assertExists('properties/siteplan-two.png');
     }
 
+    public function test_upload_without_a_received_file_does_not_report_success_or_remove_existing_siteplan(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('properties/existing-siteplan.png', 'existing image');
+        $property = Property::factory()->create([
+            'siteplan_image' => 'properties/existing-siteplan.png',
+            'siteplan_images' => ['properties/existing-siteplan.png'],
+        ]);
+        $admin = User::factory()->create();
+
+        $this->actingAs($admin)
+            ->from(route('admin.properties.inventory', $property))
+            ->post(route('admin.properties.siteplan.update', $property))
+            ->assertSessionHasErrors([
+                'siteplan_images' => 'Pilih file siteplan atau tandai gambar yang ingin dihapus.',
+            ]);
+
+        $property->refresh();
+
+        $this->assertSame('properties/existing-siteplan.png', $property->siteplan_image);
+        Storage::disk('public')->assertExists('properties/existing-siteplan.png');
+    }
+
     public function test_replacing_siteplan_removes_lot_positions_for_the_deleted_image(): void
     {
         Storage::fake('public');

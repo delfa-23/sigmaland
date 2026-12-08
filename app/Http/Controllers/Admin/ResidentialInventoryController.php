@@ -52,6 +52,17 @@ class ResidentialInventoryController extends Controller
             'remove_siteplan' => ['nullable', 'boolean'],
         ]);
 
+        $uploadedSiteplan = $validated['siteplan_image'] ?? null;
+        $uploadedSiteplans = $validated['siteplan_images'] ?? [];
+        $hasRemovalRequest = ($validated['remove_siteplan'] ?? false)
+            || ($validated['remove_siteplan_images'] ?? []) !== [];
+
+        if ($uploadedSiteplan === null && $uploadedSiteplans === [] && ! $hasRemovalRequest) {
+            return back()->withErrors([
+                'siteplan_images' => 'Pilih file siteplan atau tandai gambar yang ingin dihapus.',
+            ]);
+        }
+
         $previousSiteplanImages = $this->siteplanImages($property);
         $previousPrimaryImage = $previousSiteplanImages[0] ?? null;
         $previousPaths = $this->storedSiteplanPaths($property);
@@ -65,12 +76,12 @@ class ResidentialInventoryController extends Controller
                     $validated['remove_siteplan_images'] ?? [],
                 ));
 
-            if ($request->hasFile('siteplan_image')) {
+            if ($uploadedSiteplan instanceof UploadedFile) {
                 $siteplanImages = [
-                    $this->storeSiteplanImage($request->file('siteplan_image'), $storedPaths),
+                    $this->storeSiteplanImage($uploadedSiteplan, $storedPaths),
                 ];
             } else {
-                foreach ($request->file('siteplan_images', []) as $image) {
+                foreach ($uploadedSiteplans as $image) {
                     $siteplanImages[] = $this->storeSiteplanImage($image, $storedPaths);
                 }
             }

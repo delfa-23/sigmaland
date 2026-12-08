@@ -171,6 +171,16 @@ export default function Inventory({ property }) {
 
     const submitSiteplan = (event) => {
         event.preventDefault();
+
+        if (
+            siteplanForm.data.siteplan_images.length === 0
+            && siteplanForm.data.remove_siteplan_images.length === 0
+        ) {
+            siteplanForm.setError('siteplan_images', 'Pilih file siteplan atau tandai gambar yang ingin dihapus.');
+
+            return;
+        }
+
         siteplanForm.post(route('admin.properties.siteplan.update', property.id), {
             forceFormData: true,
             preserveScroll: true,
@@ -834,6 +844,7 @@ export default function Inventory({ property }) {
                                                             : siteplanForm.data.remove_siteplan_images.filter((path) => path !== image);
 
                                                         siteplanForm.setData('remove_siteplan_images', removeSiteplanImages);
+                                                        siteplanForm.clearErrors();
                                                     }}
                                                 />
                                                 Hapus siteplan ini
@@ -848,7 +859,10 @@ export default function Inventory({ property }) {
                             type="file"
                             accept="image/jpeg,image/png,image/webp"
                             multiple
-                            onChange={(event) => siteplanForm.setData('siteplan_images', Array.from(event.target.files || []))}
+                            onChange={(event) => {
+                                siteplanForm.setData('siteplan_images', Array.from(event.target.files || []));
+                                siteplanForm.clearErrors();
+                            }}
                             className="block w-full text-sm file:mr-3 file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium"
                         />
                         {siteplanForm.errors.siteplan_images && <p className="text-xs text-red-600">{siteplanForm.errors.siteplan_images}</p>}
