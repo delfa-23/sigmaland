@@ -105,7 +105,7 @@ class PropertyController extends Controller
             'year_built' => ['sometimes', 'required', 'string', 'max:255'],
             'description' => ['required', 'string', 'max:20000'],
             'facilities' => ['nullable', 'string', 'max:5000'],
-            'main_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp'],
+            'main_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:20480'],
             'main_image_url' => [
                 ...$mainImageUrlRules,
                 'nullable',

@@ -14,6 +14,7 @@ import {
     X,
 } from 'lucide-react';
 import { useState } from 'react';
+import { lotPositionForSiteplan } from '../../lib/siteplan';
 import { Badge } from '../../Components/ui/Badge';
 import { Button } from '../../Components/ui/Button';
 import {
@@ -77,7 +78,10 @@ export default function Show({ property, relatedProperties }) {
         property.siteplan_image,
         ...(property.siteplan_images ?? []),
     ].filter(Boolean))];
-    const primarySiteplanImage = siteplanImages[0];
+    const [selectedSiteplanImage, setSelectedSiteplanImage] = useState(siteplanImages[0] ?? null);
+    const displayedSiteplanImage = siteplanImages.includes(selectedSiteplanImage)
+        ? selectedSiteplanImage
+        : siteplanImages[0];
     const [activeImage, setActiveImage] = useState(galleryImages[0] ?? property.main_image);
     const [selectedLotId, setSelectedLotId] = useState(null);
     const [inquiry, setInquiry] = useState({
@@ -86,6 +90,13 @@ export default function Show({ property, relatedProperties }) {
         message: '',
     });
     const residentialBlocks = property.residential_blocks ?? [];
+    const siteplanMarkers = residentialBlocks.flatMap((block) => block.residential_lots.flatMap((lot) => {
+        const position = lotPositionForSiteplan(lot, displayedSiteplanImage, siteplanImages[0]);
+
+        return position && position.x_coordinate !== null && position.y_coordinate !== null
+            ? [{ lot, position }]
+            : [];
+    }));
     const isHousingDevelopment = ['Hunian', 'Subsidi'].includes(property.type);
     const selectedLot = residentialBlocks
         .flatMap((block) => block.residential_lots)
@@ -125,62 +136,57 @@ export default function Show({ property, relatedProperties }) {
         `https://www.google.com/maps?q=${encodeURIComponent(property.address)}&output=embed`;
     const siteplanContent = (
         <>
-            {primarySiteplanImage ? (
+            {siteplanImages.length > 1 && (
+                <div role="group" aria-label="Pilih siteplan" className="mb-4 flex flex-wrap gap-2">
+                    {siteplanImages.map((image, index) => (
+                        <button
+                            key={image}
+                            type="button"
+                            aria-pressed={displayedSiteplanImage === image}
+                            onClick={() => setSelectedSiteplanImage(image)}
+                            className={`border px-4 py-2 text-sm font-medium transition ${displayedSiteplanImage === image ? 'border-[#013f18] bg-[#013f18] text-white' : 'border-slate-300 text-slate-700 hover:border-[#013f18]'}`}
+                        >
+                            Siteplan {index + 1}
+                        </button>
+                    ))}
+                </div>
+            )}
+            {displayedSiteplanImage ? (
                 isHousingDevelopment ? (
-                    <div className="space-y-4">
-                        <div className="relative mx-auto w-fit max-w-full border border-slate-200 bg-slate-50">
-                            <img
-                                src={imageUrl(primarySiteplanImage)}
-                                alt={`Denah atau siteplan ${property.title}`}
-                                className="mx-auto block max-h-[75vh] max-w-full object-contain"
-                                loading="lazy"
-                            />
-                            {residentialBlocks.flatMap((block) => block.residential_lots
-                                .filter((lot) => lot.x_coordinate !== null && lot.y_coordinate !== null)
-                                .map((lot) => (
-                                    <button
-                                        key={lot.id}
-                                        type="button"
-                                        aria-label={`Lot ${lot.lot_number}, status ${lot.status}`}
-                                        aria-pressed={selectedLotId === lot.id}
-                                        onClick={() => setSelectedLotId(lot.id)}
-                                        style={{
-                                            left: `${Number(lot.x_coordinate) - (Number(lot.rectangle_width) || 1.8) / 2}%`,
-                                            top: `${Number(lot.y_coordinate) - (Number(lot.rectangle_height) || 1.8) / 2}%`,
-                                            width: `${Number(lot.rectangle_width) || 1.8}%`,
-                                            height: `${Number(lot.rectangle_height) || 1.8}%`,
-                                        }}
-                                        className={`absolute grid place-items-center border border-white text-[7px] font-bold text-white shadow ${statusVariants[lot.status] === 'success' ? 'bg-emerald-600/75' : statusVariants[lot.status] === 'warning' ? 'bg-amber-500/75' : 'bg-slate-600/75'} ${selectedLotId === lot.id ? 'ring-2 ring-[#013f18]' : ''}`}
-                                    >
-                                        {lot.lot_number}
-                                    </button>
-                                )))}
-                        </div>
-                        {siteplanImages.length > 1 && (
-                            <div className="grid gap-3 sm:grid-cols-2">
-                                {siteplanImages.slice(1).map((image, index) => (
-                                    <img
-                                        key={`${image}-${index}`}
-                                        src={imageUrl(image)}
-                                        alt={`Siteplan tambahan ${index + 1} ${property.title}`}
-                                        className="max-h-[520px] w-full border border-slate-200 object-contain"
-                                        loading="lazy"
-                                    />
-                                ))}
-                            </div>
-                        )}
+                    <div className="relative mx-auto w-fit max-w-full border border-slate-200 bg-slate-50">
+                        <img
+                            src={imageUrl(displayedSiteplanImage)}
+                            alt={`Denah atau siteplan ${property.title}, gambar ${siteplanImages.indexOf(displayedSiteplanImage) + 1}`}
+                            className="mx-auto block max-h-[75vh] max-w-full object-contain"
+                            loading="lazy"
+                        />
+                        {siteplanMarkers.map(({ lot, position }) => (
+                            <button
+                                key={lot.id}
+                                type="button"
+                                aria-label={`Lot ${lot.lot_number}, status ${lot.status}`}
+                                aria-pressed={selectedLotId === lot.id}
+                                onClick={() => setSelectedLotId(lot.id)}
+                                style={{
+                                    left: `${Number(position.x_coordinate) - (Number(position.rectangle_width) || 1.8) / 2}%`,
+                                    top: `${Number(position.y_coordinate) - (Number(position.rectangle_height) || 1.8) / 2}%`,
+                                    width: `${Number(position.rectangle_width) || 1.8}%`,
+                                    height: `${Number(position.rectangle_height) || 1.8}%`,
+                                }}
+                                className={`absolute grid place-items-center border border-white text-[7px] font-bold text-white shadow ${statusVariants[lot.status] === 'success' ? 'bg-emerald-600/75' : statusVariants[lot.status] === 'warning' ? 'bg-amber-500/75' : 'bg-slate-600/75'} ${selectedLotId === lot.id ? 'ring-2 ring-[#013f18]' : ''}`}
+                            >
+                                {lot.lot_number}
+                            </button>
+                        ))}
                     </div>
                 ) : (
-                    <div className="grid gap-4 sm:grid-cols-2">
-                        {siteplanImages.map((image, index) => (
-                            <img
-                                key={`${image}-${index}`}
-                                src={imageUrl(image)}
-                                alt={`Denah atau siteplan ${property.title}${index ? ` ${index + 1}` : ''}`}
-                                className="max-h-[520px] w-full border border-slate-200 object-contain"
-                                loading="lazy"
-                            />
-                        ))}
+                    <div className="mx-auto w-fit max-w-full border border-slate-200 bg-slate-50">
+                        <img
+                            src={imageUrl(displayedSiteplanImage)}
+                            alt={`Denah atau siteplan ${property.title}, gambar ${siteplanImages.indexOf(displayedSiteplanImage) + 1}`}
+                            className="block max-h-[520px] max-w-full object-contain"
+                            loading="lazy"
+                        />
                     </div>
                 )
             ) : (

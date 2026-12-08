@@ -611,7 +611,7 @@ export default function Dashboard({ properties, inquiries, statistics }) {
                                     }}
                                     className="h-auto py-2"
                                 />
-                                <p className="mt-2 text-xs text-slate-500">Pilih gambar JPG, PNG, atau WEBP.</p>
+                                <p className="mt-2 text-xs text-slate-500">Pilih gambar JPG, PNG, atau WEBP (maks. 20 MB).</p>
                                 {form.errors.main_image && <p className="mt-1.5 text-xs font-medium text-red-600">{form.errors.main_image}</p>}
                             </div>
                             <div className="sm:col-span-2">

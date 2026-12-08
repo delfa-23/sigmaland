@@ -94,7 +94,7 @@ class AdminDashboardTest extends TestCase
 
         $this->actingAs(User::factory()->create())
             ->post(route('admin.properties.store'), $this->propertyAttributes([
-                'main_image' => UploadedFile::fake()->image('cover.jpg')->size(6000),
+                'main_image' => UploadedFile::fake()->image('cover.jpg')->size(20 * 1024),
                 'main_image_url' => '',
                 'gallery_images' => [UploadedFile::fake()->image('gallery.jpg')->size(6000)],
                 'siteplan_images' => [
@@ -225,6 +225,22 @@ class AdminDashboardTest extends TestCase
             ->from(route('admin.dashboard'))
             ->post(route('admin.properties.store'), $this->propertyAttributes([
                 'main_image' => UploadedFile::fake()->create('script.pdf', 20, 'application/pdf'),
+                'main_image_url' => '',
+            ]));
+
+        $response->assertSessionHasErrors('main_image');
+        $this->assertDatabaseCount('properties', 0);
+        $this->assertSame([], Storage::disk('public')->allFiles('properties'));
+    }
+
+    public function test_main_image_upload_over_20_megabytes_is_rejected(): void
+    {
+        Storage::fake('public');
+
+        $response = $this->actingAs(User::factory()->create())
+            ->from(route('admin.dashboard'))
+            ->post(route('admin.properties.store'), $this->propertyAttributes([
+                'main_image' => UploadedFile::fake()->image('oversized-cover.jpg')->size((20 * 1024) + 1),
                 'main_image_url' => '',
             ]));
 

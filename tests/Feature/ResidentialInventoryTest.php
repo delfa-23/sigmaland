@@ -208,6 +208,236 @@ class ResidentialInventoryTest extends TestCase
         Storage::disk('public')->assertExists($property->siteplan_images[2]);
     }
 
+    public function test_admin_can_delete_one_siteplan_and_keep_other_lot_positions(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('properties/siteplan-one.png', 'first image');
+        Storage::disk('public')->put('properties/siteplan-two.png', 'second image');
+        $property = Property::factory()->create([
+            'siteplan_image' => 'properties/siteplan-one.png',
+            'siteplan_images' => [
+                'properties/siteplan-one.png',
+                'properties/siteplan-two.png',
+            ],
+        ]);
+        $block = $property->residentialBlocks()->create(['name' => 'Blok A']);
+        $lot = $block->residentialLots()->create([
+            'lot_number' => 'A-01',
+            'price' => 250000000,
+            'land_area' => 72,
+            'building_area' => 45,
+            'bedrooms' => 2,
+            'bathrooms' => 1,
+            'x_coordinate' => '31.25',
+            'y_coordinate' => '57.50',
+            'rectangle_width' => '4.50',
+            'rectangle_height' => '2.25',
+            'siteplan_positions' => [
+                'properties/siteplan-one.png' => [
+                    'x_coordinate' => '31.25',
+                    'y_coordinate' => '57.50',
+                    'rectangle_width' => '4.50',
+                    'rectangle_height' => '2.25',
+                ],
+                'properties/siteplan-two.png' => [
+                    'x_coordinate' => '70.00',
+                    'y_coordinate' => '40.00',
+                    'rectangle_width' => '5.00',
+                    'rectangle_height' => '4.00',
+                ],
+            ],
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('admin.properties.siteplan.update', $property), [
+                'remove_siteplan_images' => ['properties/siteplan-one.png'],
+            ])
+            ->assertRedirect(route('admin.properties.inventory', $property));
+
+        $property->refresh();
+        $lot->refresh();
+
+        $this->assertSame(['properties/siteplan-two.png'], $property->siteplan_images);
+        $this->assertSame('properties/siteplan-two.png', $property->siteplan_image);
+        $this->assertSame([
+            'properties/siteplan-two.png' => [
+                'x_coordinate' => '70.00',
+                'y_coordinate' => '40.00',
+                'rectangle_width' => '5.00',
+                'rectangle_height' => '4.00',
+            ],
+        ], $lot->siteplan_positions);
+        $this->assertSame('70.00', $lot->x_coordinate);
+        $this->assertSame('40.00', $lot->y_coordinate);
+        Storage::disk('public')->assertMissing('properties/siteplan-one.png');
+        Storage::disk('public')->assertExists('properties/siteplan-two.png');
+    }
+
+    public function test_replacing_siteplan_removes_lot_positions_for_the_deleted_image(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('properties/old-siteplan.jpg', 'old image');
+        $property = Property::factory()->create([
+            'siteplan_image' => 'properties/old-siteplan.jpg',
+            'siteplan_images' => ['properties/old-siteplan.jpg'],
+        ]);
+        $block = $property->residentialBlocks()->create(['name' => 'Blok A']);
+        $lot = $block->residentialLots()->create([
+            'lot_number' => 'A-01',
+            'price' => 250000000,
+            'land_area' => 72,
+            'building_area' => 45,
+            'bedrooms' => 2,
+            'bathrooms' => 1,
+            'x_coordinate' => '31.25',
+            'y_coordinate' => '57.50',
+            'rectangle_width' => '4.50',
+            'rectangle_height' => '2.25',
+            'siteplan_positions' => [
+                'properties/old-siteplan.jpg' => [
+                    'x_coordinate' => '31.25',
+                    'y_coordinate' => '57.50',
+                    'rectangle_width' => '4.50',
+                    'rectangle_height' => '2.25',
+                ],
+            ],
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('admin.properties.siteplan.update', $property), [
+                'remove_siteplan' => true,
+                'siteplan_images' => [UploadedFile::fake()->image('new-siteplan.jpg')],
+            ])
+            ->assertRedirect(route('admin.properties.inventory', $property));
+
+        $property->refresh();
+        $lot->refresh();
+
+        $this->assertSame(1, count($property->siteplan_images));
+        $this->assertNull($lot->siteplan_positions);
+        $this->assertNull($lot->x_coordinate);
+        $this->assertNull($lot->y_coordinate);
+        $this->assertNull($lot->rectangle_width);
+        $this->assertNull($lot->rectangle_height);
+        Storage::disk('public')->assertMissing('properties/old-siteplan.jpg');
+        Storage::disk('public')->assertExists($property->siteplan_image);
+    }
+
+    public function test_admin_can_save_lot_positions_for_each_siteplan_without_overwriting_other_positions(): void
+    {
+        $property = Property::factory()->create([
+            'siteplan_image' => 'properties/siteplan-one.png',
+            'siteplan_images' => [
+                'properties/siteplan-one.png',
+                'properties/siteplan-two.png',
+            ],
+        ]);
+        $block = $property->residentialBlocks()->create(['name' => 'Blok A']);
+        $lot = $block->residentialLots()->create([
+            'lot_number' => 'A-01',
+            'price' => 250000000,
+            'land_area' => 72,
+            'building_area' => 45,
+            'bedrooms' => 2,
+            'bathrooms' => 1,
+            'x_coordinate' => '31.25',
+            'y_coordinate' => '57.50',
+            'rectangle_width' => '4.50',
+            'rectangle_height' => '2.25',
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->put(route('admin.properties.blocks.lots.update', [$property, $block, $lot]), [
+                'lot_number' => 'A-01',
+                'status' => 'Tersedia',
+                'price' => 250000000,
+                'land_area' => 72,
+                'building_area' => 45,
+                'bedrooms' => 2,
+                'bathrooms' => 1,
+                'x_coordinate' => '70.00',
+                'y_coordinate' => '40.00',
+                'rectangle_width' => '5.00',
+                'rectangle_height' => '4.00',
+                'siteplan_image_key' => 'properties/siteplan-two.png',
+            ])
+            ->assertRedirect(route('admin.properties.inventory', $property));
+
+        $lot->refresh();
+
+        $this->assertSame('31.25', $lot->x_coordinate);
+        $this->assertSame('57.50', $lot->y_coordinate);
+        $this->assertSame([
+            'x_coordinate' => '31.25',
+            'y_coordinate' => '57.50',
+            'rectangle_width' => '4.50',
+            'rectangle_height' => '2.25',
+        ], $lot->siteplan_positions['properties/siteplan-one.png']);
+        $this->assertSame([
+            'x_coordinate' => '70.00',
+            'y_coordinate' => '40.00',
+            'rectangle_width' => '5.00',
+            'rectangle_height' => '4.00',
+        ], $lot->siteplan_positions['properties/siteplan-two.png']);
+
+        $this->get(route('properties.show', $property->slug))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where(
+                    'property.residential_blocks.0.residential_lots.0.siteplan_positions',
+                    [
+                        'properties/siteplan-one.png' => [
+                            'x_coordinate' => '31.25',
+                            'y_coordinate' => '57.50',
+                            'rectangle_width' => '4.50',
+                            'rectangle_height' => '2.25',
+                        ],
+                        'properties/siteplan-two.png' => [
+                            'x_coordinate' => '70.00',
+                            'y_coordinate' => '40.00',
+                            'rectangle_width' => '5.00',
+                            'rectangle_height' => '4.00',
+                        ],
+                    ],
+                ));
+    }
+
+    public function test_admin_cannot_save_a_lot_position_for_another_properties_siteplan(): void
+    {
+        $property = Property::factory()->create([
+            'siteplan_image' => 'properties/siteplan-one.png',
+            'siteplan_images' => ['properties/siteplan-one.png'],
+        ]);
+        $block = $property->residentialBlocks()->create(['name' => 'Blok A']);
+        $lot = $block->residentialLots()->create([
+            'lot_number' => 'A-01',
+            'price' => 250000000,
+            'land_area' => 72,
+            'building_area' => 45,
+            'bedrooms' => 2,
+            'bathrooms' => 1,
+            'x_coordinate' => '31.25',
+            'y_coordinate' => '57.50',
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->from(route('admin.properties.inventory', $property))
+            ->put(route('admin.properties.blocks.lots.update', [$property, $block, $lot]), [
+                'lot_number' => 'A-01',
+                'status' => 'Tersedia',
+                'price' => 250000000,
+                'land_area' => 72,
+                'building_area' => 45,
+                'bedrooms' => 2,
+                'bathrooms' => 1,
+                'siteplan_image_key' => 'properties/another-siteplan.png',
+            ])
+            ->assertSessionHasErrors('siteplan_image_key');
+
+        $this->assertSame('31.25', $lot->refresh()->x_coordinate);
+        $this->assertNull($lot->siteplan_positions);
+    }
+
     public function test_invalid_marker_coordinates_and_partial_coordinate_pairs_are_rejected(): void
     {
         $property = Property::factory()->create();

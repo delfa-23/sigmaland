@@ -1,6 +1,7 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, MapPin, PencilLine, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { lotPositionForSiteplan } from '../../../lib/siteplan';
 
 const imageUrl = (image) => {
     if (!image) {
@@ -22,6 +23,7 @@ const emptyLotForm = () => ({
     y_coordinate: '',
     rectangle_width: '',
     rectangle_height: '',
+    siteplan_image_key: '',
 });
 
 const statusClass = {
@@ -95,6 +97,10 @@ const findLineCoordinates = (scores, start, end, minimumScore, maxGap = 2) => {
 };
 
 export default function Inventory({ property }) {
+    const siteplanImages = [...new Set([
+        property.siteplan_image,
+        ...(property.siteplan_images || []),
+    ].filter(Boolean))];
     const [editingBlockId, setEditingBlockId] = useState(null);
     const [blockFormOpen, setBlockFormOpen] = useState(false);
     const [activeBlockId, setActiveBlockId] = useState(null);
@@ -105,10 +111,14 @@ export default function Inventory({ property }) {
     const [detectedLots, setDetectedLots] = useState([]);
     const [siteplanDetectionError, setSiteplanDetectionError] = useState('');
     const [siteplanInputVersion, setSiteplanInputVersion] = useState(0);
+    const [selectedSiteplanImage, setSelectedSiteplanImage] = useState(siteplanImages[0] ?? null);
     const [editingNearbyPlaceId, setEditingNearbyPlaceId] = useState(null);
     const [nearbyPlaceFormOpen, setNearbyPlaceFormOpen] = useState(false);
+    const displayedSiteplanImage = siteplanImages.includes(selectedSiteplanImage)
+        ? selectedSiteplanImage
+        : siteplanImages[0];
     const { flash } = usePage().props;
-    const siteplanForm = useForm({ siteplan_images: [], remove_siteplan: false });
+    const siteplanForm = useForm({ siteplan_images: [], remove_siteplan_images: [] });
     const blockForm = useForm({ name: '' });
     const lotForm = useForm(emptyLotForm());
     const nearbyPlaceForm = useForm({
@@ -118,6 +128,46 @@ export default function Inventory({ property }) {
         maps_url: '',
         sort_order: 0,
     });
+    const siteplanMarkers = property.residential_blocks.flatMap((block) => block.residential_lots.flatMap((lot) => {
+        if (lotFormOpen && lot.id === editingLotId) {
+            return [];
+        }
+
+        const position = lotPositionForSiteplan(lot, displayedSiteplanImage, siteplanImages[0]);
+
+        return position && position.x_coordinate !== null && position.y_coordinate !== null
+            ? [{ lot, position }]
+            : [];
+    }));
+
+    const selectSiteplanImage = (image) => {
+        if (image === displayedSiteplanImage) {
+            return;
+        }
+
+        const editingLot = property.residential_blocks
+            .flatMap((block) => block.residential_lots)
+            .find((lot) => lot.id === editingLotId);
+        const position = lotFormOpen && editingLot
+            ? lotPositionForSiteplan(editingLot, image, siteplanImages[0])
+            : null;
+
+        setSelectedSiteplanImage(image);
+        setDrawingRectangle(null);
+        setDetectedLots([]);
+        setSiteplanDetectionError('');
+
+        if (lotFormOpen) {
+            lotForm.setData((data) => ({
+                ...data,
+                siteplan_image_key: image,
+                x_coordinate: position?.x_coordinate ?? '',
+                y_coordinate: position?.y_coordinate ?? '',
+                rectangle_width: position?.rectangle_width ?? (position ? '1.80' : ''),
+                rectangle_height: position?.rectangle_height ?? (position ? '1.80' : ''),
+            }));
+        }
+    };
 
     const submitSiteplan = (event) => {
         event.preventDefault();
@@ -181,7 +231,10 @@ export default function Inventory({ property }) {
         setLotFormOpen(true);
         setManualDrawingEnabled(false);
         setDrawingRectangle(null);
-        lotForm.setData(emptyLotForm());
+        lotForm.setData({
+            ...emptyLotForm(),
+            siteplan_image_key: displayedSiteplanImage ?? '',
+        });
         lotForm.clearErrors();
         window.requestAnimationFrame(() => {
             document.getElementById('lot-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -194,6 +247,7 @@ export default function Inventory({ property }) {
         setLotFormOpen(true);
         setManualDrawingEnabled(false);
         setDrawingRectangle(null);
+        const position = lotPositionForSiteplan(lot, displayedSiteplanImage, siteplanImages[0]);
         lotForm.setData({
             lot_number: lot.lot_number,
             status: lot.status,
@@ -202,10 +256,11 @@ export default function Inventory({ property }) {
             building_area: lot.building_area,
             bedrooms: lot.bedrooms,
             bathrooms: lot.bathrooms,
-            x_coordinate: lot.x_coordinate ?? '',
-            y_coordinate: lot.y_coordinate ?? '',
-            rectangle_width: lot.rectangle_width ?? '1.80',
-            rectangle_height: lot.rectangle_height ?? '1.80',
+            x_coordinate: position?.x_coordinate ?? '',
+            y_coordinate: position?.y_coordinate ?? '',
+            rectangle_width: position?.rectangle_width ?? (position ? '1.80' : ''),
+            rectangle_height: position?.rectangle_height ?? (position ? '1.80' : ''),
+            siteplan_image_key: displayedSiteplanImage ?? '',
         });
         lotForm.clearErrors();
         if (scrollToEditor) {
@@ -601,7 +656,7 @@ export default function Inventory({ property }) {
                                 {manualDrawingEnabled ? 'Pilih kotak otomatis' : 'Tarik manual'}
                             </button>
                         )}
-                        {property.siteplan_image ? (
+                        {displayedSiteplanImage ? (
                             <div
                                 className={`relative inline-block max-w-full select-none border border-slate-200 ${lotFormOpen && manualDrawingEnabled ? 'cursor-crosshair' : ''}`}
                                 style={{
@@ -615,54 +670,50 @@ export default function Inventory({ property }) {
                                 onPointerCancel={cancelDrawingRectangle}
                             >
                                 <img
-                                    src={imageUrl(property.siteplan_image)}
+                                    src={imageUrl(displayedSiteplanImage)}
                                     alt={`Siteplan ${property.title}`}
                                     draggable={false}
                                     onDragStart={(event) => event.preventDefault()}
                                     onLoad={(event) => detectSiteplanLots(event.currentTarget)}
                                     className="pointer-events-none block max-h-[560px] max-w-full select-none object-contain"
                                 />
-                                {property.residential_blocks.flatMap((block) => block.residential_lots
-                                    .filter((lot) => lot.x_coordinate !== null && lot.y_coordinate !== null)
-                                    .map((lot) => (
-                                        <button
-                                            key={lot.id}
-                                            type="button"
-                                            disabled={lotFormOpen}
-                                            aria-label={`Lot ${lot.lot_number}, ${lot.status}`}
-                                            title={`Lot ${lot.lot_number} · ${lot.status}`}
-                                            onClick={(event) => {
-                                                event.stopPropagation();
-                                                if (!lotFormOpen) {
-                                                    editLot(block, lot);
-                                                }
-                                            }}
-                                            onPointerDown={(event) => event.stopPropagation()}
-                                            data-lot-marker
-                                            style={{
-                                                left: `${Number(lot.x_coordinate) - (Number(lot.rectangle_width) || 1.8) / 2}%`,
-                                                top: `${Number(lot.y_coordinate) - (Number(lot.rectangle_height) || 1.8) / 2}%`,
-                                                width: `${Number(lot.rectangle_width) || 1.8}%`,
-                                                height: `${Number(lot.rectangle_height) || 1.8}%`,
-                                                pointerEvents: lotFormOpen ? 'none' : 'auto',
-                                            }}
-                                            className={`absolute grid place-items-center border border-white text-[7px] font-bold leading-none text-white shadow-md transition-colors hover:brightness-110 ${markerClass[lot.status] ?? 'bg-slate-600'} ${editingLotId === lot.id ? 'ring-2 ring-[#0F2537]' : ''}`}
-                                        >
-                                            {lot.lot_number}
-                                        </button>
-                                    )))}
+                                {siteplanMarkers.map(({ lot, position }) => (
+                                    <button
+                                        key={lot.id}
+                                        type="button"
+                                        aria-label={`Lot ${lot.lot_number}, ${lot.status}`}
+                                        title={`Lot ${lot.lot_number} · ${lot.status}`}
+                                        onClick={(event) => {
+                                            event.stopPropagation();
+                                            editLot(block, lot);
+                                        }}
+                                        onPointerDown={(event) => event.stopPropagation()}
+                                        data-lot-marker
+                                        style={{
+                                            left: `${Number(position.x_coordinate) - (Number(position.rectangle_width) || 1.8) / 2}%`,
+                                            top: `${Number(position.y_coordinate) - (Number(position.rectangle_height) || 1.8) / 2}%`,
+                                            width: `${Number(position.rectangle_width) || 1.8}%`,
+                                            height: `${Number(position.rectangle_height) || 1.8}%`,
+                                        }}
+                                        className={`absolute grid place-items-center border border-white text-[7px] font-bold leading-none text-white shadow-md transition-colors hover:brightness-110 ${markerClass[lot.status] ?? 'bg-slate-600'}`}
+                                    >
+                                        {lot.lot_number}
+                                    </button>
+                                ))}
                                 {lotFormOpen && !manualDrawingEnabled && detectedLots.map((box, index) => {
                                     const occupied = property.residential_blocks
                                         .flatMap((block) => block.residential_lots)
                                         .some((lot) => {
-                                            if (lot.id === editingLotId || lot.x_coordinate === null || lot.y_coordinate === null) {
+                                            const position = lotPositionForSiteplan(lot, displayedSiteplanImage, siteplanImages[0]);
+
+                                            if (lot.id === editingLotId || !position) {
                                                 return false;
                                             }
 
-                                            return Number(lot.x_coordinate) >= box.left
-                                                && Number(lot.x_coordinate) <= box.left + box.width
-                                                && Number(lot.y_coordinate) >= box.top
-                                                && Number(lot.y_coordinate) <= box.top + box.height;
+                                            return Number(position.x_coordinate) >= box.left
+                                                && Number(position.x_coordinate) <= box.left + box.width
+                                                && Number(position.y_coordinate) >= box.top
+                                                && Number(position.y_coordinate) <= box.top + box.height;
                                         });
                                     const selected = lotForm.data.x_coordinate !== ''
                                         && Math.abs(Number(lotForm.data.x_coordinate) - box.left - box.width / 2) < 0.2
@@ -751,13 +802,45 @@ export default function Inventory({ property }) {
                     <form onSubmit={submitSiteplan} className="space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
                         <div>
                             <h2 className="text-lg font-semibold text-[#0F2537]">Gambar siteplan</h2>
-                            <p className="mt-1 text-sm text-slate-500">Pilih satu atau beberapa gambar JPG, PNG, atau WebP.</p>
+                            <p className="mt-1 text-sm text-slate-500">Klik gambar untuk menampilkannya di denah. Pilih satu atau beberapa gambar JPG, PNG, atau WebP untuk menambah siteplan.</p>
                         </div>
-                        {property.siteplan_image && (
+                        {siteplanImages.length > 0 && (
                             <div className="grid gap-3 sm:grid-cols-2">
-                                {[...new Set([property.siteplan_image, ...(property.siteplan_images || [])])].map((image) => (
-                                    <img key={image} src={imageUrl(image)} alt="" className="max-h-44 w-full border border-slate-200 object-contain" />
-                                ))}
+                                {siteplanImages.map((image, index) => {
+                                    const isMarkedForRemoval = siteplanForm.data.remove_siteplan_images.includes(image);
+
+                                    return (
+                                        <div
+                                            key={image}
+                                            className={`border transition ${isMarkedForRemoval ? 'border-red-300 bg-red-50' : displayedSiteplanImage === image ? 'border-[#0F2537] ring-2 ring-[#C5A059]' : 'border-slate-200'}`}
+                                        >
+                                            <button
+                                                type="button"
+                                                aria-label={`Tampilkan siteplan ${index + 1}`}
+                                                aria-pressed={displayedSiteplanImage === image}
+                                                onClick={() => selectSiteplanImage(image)}
+                                                className="block w-full p-2 text-left"
+                                            >
+                                                <img src={imageUrl(image)} alt={`Siteplan ${index + 1}`} className="max-h-44 w-full object-contain" />
+                                                <span className="mt-2 block text-xs font-medium text-slate-600">Siteplan {index + 1}</span>
+                                            </button>
+                                            <label className="flex items-center gap-2 border-t border-slate-200 px-2 py-2 text-xs text-slate-600">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isMarkedForRemoval}
+                                                    onChange={(event) => {
+                                                        const removeSiteplanImages = event.target.checked
+                                                            ? [...siteplanForm.data.remove_siteplan_images, image]
+                                                            : siteplanForm.data.remove_siteplan_images.filter((path) => path !== image);
+
+                                                        siteplanForm.setData('remove_siteplan_images', removeSiteplanImages);
+                                                    }}
+                                                />
+                                                Hapus siteplan ini
+                                            </label>
+                                        </div>
+                                    );
+                                })}
                             </div>
                         )}
                         <input
@@ -770,16 +853,8 @@ export default function Inventory({ property }) {
                         />
                         {siteplanForm.errors.siteplan_images && <p className="text-xs text-red-600">{siteplanForm.errors.siteplan_images}</p>}
                         {siteplanForm.errors['siteplan_images.0'] && <p className="text-xs text-red-600">{siteplanForm.errors['siteplan_images.0']}</p>}
-                        {property.siteplan_image && (
-                            <label className="flex items-center gap-2 text-sm text-slate-600">
-                                <input
-                                    type="checkbox"
-                                    checked={siteplanForm.data.remove_siteplan}
-                                    onChange={(event) => siteplanForm.setData('remove_siteplan', event.target.checked)}
-                                />
-                                Hapus siteplan saat ini
-                            </label>
-                        )}
+                        {siteplanForm.errors.remove_siteplan_images && <p className="text-xs text-red-600">{siteplanForm.errors.remove_siteplan_images}</p>}
+                        {siteplanForm.errors['remove_siteplan_images.0'] && <p className="text-xs text-red-600">{siteplanForm.errors['remove_siteplan_images.0']}</p>}
                         <button
                             type="submit"
                             disabled={siteplanForm.processing}

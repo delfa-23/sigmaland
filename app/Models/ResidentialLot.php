@@ -25,6 +25,7 @@ class ResidentialLot extends Model
         'y_coordinate',
         'rectangle_width',
         'rectangle_height',
+        'siteplan_positions',
     ];
 
     protected function casts(): array
@@ -39,6 +40,7 @@ class ResidentialLot extends Model
             'y_coordinate' => 'decimal:2',
             'rectangle_width' => 'decimal:2',
             'rectangle_height' => 'decimal:2',
+            'siteplan_positions' => 'array',
         ];
     }
 
