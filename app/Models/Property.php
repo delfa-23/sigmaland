@@ -32,6 +32,7 @@ class Property extends Model
         'siteplan_image',
         'siteplan_images',
         'maps_embed_url',
+        'mulia_property_id',
     ];
 
     protected function casts(): array
@@ -40,6 +41,7 @@ class Property extends Model
             'facilities' => 'array',
             'gallery_images' => 'array',
             'siteplan_images' => 'array',
+            'mulia_property_id' => 'integer',
         ];
     }
 

@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     ArrowRight,
     ArrowUpRight,
@@ -78,7 +78,7 @@ function PropertyCard({ property }) {
     );
 }
 
-export default function Welcome({ properties, filters }) {
+export default function Welcome({ properties, filters, journalPosts = [] }) {
     const [location, setLocation] = useState(filters.location);
     const [priceRange, setPriceRange] = useState(filters.price_range);
     const [openFaq, setOpenFaq] = useState(0);
@@ -130,6 +130,9 @@ export default function Welcome({ properties, filters }) {
     };
 
     const featuredProperties = properties.filter((property) => property.status === 'Tersedia').slice(0, 3);
+    const images = usePage().props.publicSiteContent?.images ?? {};
+
+    const configuredImage = (key) => imageUrl(images[key]);
     return (
         <PublicLayout>
             <Head title="Properti Hunian & Investasi" />
@@ -156,7 +159,7 @@ export default function Welcome({ properties, filters }) {
                             </div>
                         </div>
                         <div className="relative min-h-[420px] lg:min-h-full">
-                            <img src="https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1400&q=90" alt="Arsitektur hunian modern dengan taman" className="absolute inset-0 h-full w-full object-cover" />
+                            <img src={configuredImage('hero')} alt="Arsitektur hunian modern dengan taman" className="absolute inset-0 h-full w-full object-cover" />
                             <div className="absolute bottom-7 left-7 right-7 flex items-end justify-between gap-4 bg-white/95 p-5 text-[#013f18] sm:left-10 sm:right-10 sm:p-7">
                                 <div><span className="block text-[10px] uppercase tracking-[0.16em] text-[#013f18]">Discover your next chapter</span><p className="mt-2 font-poppins text-2xl font-normal">Find a place to call home.</p></div>
                                 <span className="hidden rotate-12 text-3xl text-[#013f18] sm:block">✦</span>
@@ -172,8 +175,8 @@ export default function Welcome({ properties, filters }) {
                 </section>
 
 
-                <section id="catalog" className="bg-[#f9f0e4] py-16 text-[#013f18] sm:py-20">
-                    <div className="mx-auto max-w-7xl px-5 sm:px-8">
+                <section id="projects" className="bg-[#f9f0e4] py-16 text-[#013f18] sm:py-20">
+                    <div id="catalog" className="mx-auto max-w-7xl px-5 sm:px-8">
                         <div className="grid gap-8 lg:grid-cols-[0.78fr_1.22fr] lg:items-end">
                             <div><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#013f18]">Explore our catalog</p><h2 className="mt-4 max-w-xl font-display text-5xl font-medium leading-tight sm:text-6xl">Pilihan properti untuk setiap tujuan.</h2></div>
                             <div className="lg:justify-self-end"><p className="max-w-lg text-sm leading-7 text-slate-600">Informasi kategori, spesifikasi, lokasi, dan ketersediaan ditampilkan transparan pada setiap detail properti.</p><a href="#contact" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[#013f18]">Minta daftar properti <ArrowUpRight size={15} /></a></div>
@@ -183,9 +186,9 @@ export default function Welcome({ properties, filters }) {
                         ) : (
                             <div className="mt-10 grid gap-5 md:grid-cols-3">
                                 {[
-                                    ['https://images.unsplash.com/photo-1600585154526-990dced4db0d?auto=format&fit=crop&w=800&q=85', 'Rumah Subsidi FLPP', 'Rumah Subsidi Mulia Berkah Berdaya', 'Informasi proyek rumah subsidi, spesifikasi bangunan, lokasi, dan ketersediaan unit.'],
-                                    ['https://images.unsplash.com/photo-1600047509807-ba8f99d2cdde?auto=format&fit=crop&w=800&q=85', 'Hunian subsidi', 'Fasilitas & Lingkungan', 'Kenali lingkungan, akses, fasilitas sekitar, serta informasi pendukung dari proyek perumahan.'],
-                                    ['https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=800&q=85', 'Informasi KPR', 'Proses Pengajuan KPR', 'Pahami tahapan pembelian rumah subsidi dan persiapan dokumen pengajuan KPR.'],
+                                    [configuredImage('catalog_one'), 'Rumah Subsidi FLPP', 'Rumah Subsidi Mulia Berkah Berdaya', 'Informasi proyek rumah subsidi, spesifikasi bangunan, lokasi, dan ketersediaan unit.'],
+                                    [configuredImage('catalog_two'), 'Hunian subsidi', 'Fasilitas & Lingkungan', 'Kenali lingkungan, akses, fasilitas sekitar, serta informasi pendukung dari proyek perumahan.'],
+                                    [configuredImage('catalog_three'), 'Informasi KPR', 'Proses Pengajuan KPR', 'Pahami tahapan pembelian rumah subsidi dan persiapan dokumen pengajuan KPR.'],
                                 ].map(([image, label, title, description]) => (
                                     <article key={title} className="bg-white text-[#013f18]"><img src={image} alt={title} className="aspect-[16/10] w-full object-cover" /><div className="p-6"><p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#013f18]">{label}</p><h3 className="mt-3 font-serif text-2xl font-semibold">{title}</h3><p className="mt-3 text-sm leading-6 text-slate-600">{description}</p><a href="#contact" className="mt-5 inline-flex items-center gap-2 text-xs font-bold">Pelajari <ArrowUpRight size={14} /></a></div></article>
                                 ))}
@@ -196,7 +199,7 @@ export default function Welcome({ properties, filters }) {
 
                 <section id="about" className="bg-[#013f18] text-white">
                     <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 py-16 sm:px-8 sm:py-24 lg:grid-cols-2 lg:gap-16">
-                        <img src="https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1200&q=85" alt="Ruang hunian dengan desain hangat" loading="lazy" className="aspect-[5/4] w-full object-cover" />
+                        <img src={configuredImage('about')} alt="Ruang hunian dengan desain hangat" loading="lazy" className="aspect-[5/4] w-full object-cover" />
                         <div><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#f9f0e4]">Get to know Mulia Berkah Berdaya</p><h2 className="mt-4 font-display text-5xl font-medium leading-tight text-[#f9f0e4] sm:text-6xl">Membangun ruang, menghadirkan makna.</h2><p className="mt-5 text-sm leading-7 text-slate-200">Mulia Berkah Berdaya Property hadir untuk membantu masyarakat menemukan pilihan properti yang sesuai dengan kebutuhan dan rencana hidup. Kami percaya proses memiliki properti seharusnya terasa lebih jelas, terarah, dan didampingi dengan baik.</p><p className="mt-4 text-sm leading-7 text-slate-200">Melalui informasi yang terstruktur dan komunikasi yang terbuka, kami membangun hubungan jangka panjang berlandaskan kepercayaan dan kebaikan.</p><div className="mt-7 grid grid-cols-2 gap-x-5 gap-y-4">{[['Trust', 'Kepercayaan dalam setiap proses'], ['Kindness', 'Pelayanan yang mengutamakan manusia'], ['Integrity', 'Informasi yang jelas dan bertanggung jawab'], ['Growth', 'Ruang untuk masa depan yang lebih baik']].map(([title, text]) => <div key={title}><strong className="font-serif text-lg text-[#f9f0e4]">{title}</strong><p className="mt-1 text-xs leading-5 text-slate-300">{text}</p></div>)}</div><a href="#contact" className="mt-7 inline-flex items-center gap-2 text-sm font-bold text-[#f9f0e4]">Kenali lebih jauh <ArrowUpRight size={15} /></a></div>
                     </div>
                 </section>
@@ -213,11 +216,27 @@ export default function Welcome({ properties, filters }) {
                 <section id="journal" className="bg-[#f9f0e4] text-[#013f18]">
                     <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 sm:py-20">
                     <div className="grid gap-7 lg:grid-cols-[0.75fr_1.25fr] lg:items-end"><div><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#013f18]">Property journal</p><h2 className="mt-4 font-display text-5xl font-medium text-[#013f18] sm:text-6xl">Wawasan sebelum menentukan pilihan.</h2></div><p className="max-w-xl text-sm leading-7 text-slate-600 lg:justify-self-end">Kenali hal-hal penting seputar pembelian rumah, KPR, rumah subsidi, dan perencanaan properti.</p></div>
-                    <div className="mt-10 grid gap-6 md:grid-cols-3">{[
-                        ['https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=800&q=85', 'Home buying guide', 'Langkah awal membeli rumah pertama', 'Pahami kebutuhan, siapkan dokumen, dan kenali proses pembelian sebelum menentukan pilihan.'],
-                        ['https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?auto=format&fit=crop&w=800&q=85', 'Financing', 'Mengenal proses pengajuan KPR', 'Pelajari tahapan umum pengajuan pembiayaan dan hal yang perlu dipersiapkan.'],
-                        ['https://images.unsplash.com/photo-1564013799919-ab600027ffc6?auto=format&fit=crop&w=800&q=85', 'Property insight', 'Memilih hunian yang sesuai kebutuhan', 'Pertimbangkan lokasi, akses, lingkungan, spesifikasi, serta rencana jangka panjang.'],
-                    ].map(([image, label, title, text]) => <article key={title}><img src={image} alt={title} loading="lazy" className="aspect-[16/10] w-full object-cover" /><p className="mt-5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#013f18]">{label}</p><h3 className="mt-3 font-display text-3xl font-medium text-[#013f18]">{title}</h3><p className="mt-3 text-sm leading-6 text-slate-600">{text}</p></article>)}</div>
+                    {journalPosts.length > 0 ? (
+                        <div className="mt-10 grid gap-6 md:grid-cols-3">
+                            {journalPosts.map((post) => (
+                                <article key={post.id}>
+                                    <Link href={route('journal.show', post.slug)} className="group block overflow-hidden">
+                                        <img src={imageUrl(post.image)} alt={post.title} loading="lazy" className="aspect-[16/10] w-full object-cover transition duration-500 group-hover:scale-105" />
+                                    </Link>
+                                    <p className="mt-5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#013f18]">{post.category}</p>
+                                    <h3 className="mt-3 font-display text-3xl font-medium text-[#013f18]">
+                                        <Link href={route('journal.show', post.slug)} className="hover:underline">{post.title}</Link>
+                                    </h3>
+                                    <p className="mt-3 text-sm leading-6 text-slate-600">{post.excerpt}</p>
+                                    <Link href={route('journal.show', post.slug)} className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[#013f18]">
+                                        Baca artikel <ArrowRight size={15} />
+                                    </Link>
+                                </article>
+                            ))}
+                        </div>
+                    ) : (
+                        <p className="mt-8 text-sm text-slate-600">Artikel terbaru akan segera hadir.</p>
+                    )}
                     </div>
                 </section>
 

@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    'mulia_siteplan' => [
+        'url' => env('MULIA_SITEPLAN_API_URL'),
+        'token' => env('MULIA_SITEPLAN_API_TOKEN'),
+    ],
+
 ];

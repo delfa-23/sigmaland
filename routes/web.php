@@ -1,21 +1,32 @@
 <?php
 
 use App\Http\Controllers\Admin\InquiryController as AdminInquiryController;
+use App\Http\Controllers\Admin\JournalPostController;
 use App\Http\Controllers\Admin\PropertyController as AdminPropertyController;
 use App\Http\Controllers\Admin\ResidentialInventoryController;
+use App\Http\Controllers\Admin\WebsiteContentController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\InquiryController;
+use App\Http\Controllers\JournalController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/properties/{property:slug}', [HomeController::class, 'show'])->name('properties.show');
+Route::get('/journal/{journalPost}', [JournalController::class, 'show'])->name('journal.show');
 
 Route::post('/inquiries', [InquiryController::class, 'store'])->name('inquiries.store');
 
 Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', [AdminPropertyController::class, 'index'])->name('dashboard');
+    Route::get('/website-content', [WebsiteContentController::class, 'index'])
+        ->name('website-content.index');
+    Route::put('/website-content', [WebsiteContentController::class, 'update'])
+        ->name('website-content.update');
+    Route::resource('journal', JournalPostController::class)
+        ->except(['show'])
+        ->parameters(['journal' => 'journalPost']);
     Route::resource('properties', AdminPropertyController::class)->only([
         'store',
         'update',
@@ -23,20 +34,12 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     ]);
     Route::get('/properties/{property}/inventory', [ResidentialInventoryController::class, 'show'])
         ->name('properties.inventory');
-    Route::post('/properties/{property}/siteplan', [ResidentialInventoryController::class, 'updateSiteplan'])
-        ->name('properties.siteplan.update');
-    Route::post('/properties/{property}/blocks', [ResidentialInventoryController::class, 'storeBlock'])
-        ->name('properties.blocks.store');
-    Route::put('/properties/{property}/blocks/{residentialBlock}', [ResidentialInventoryController::class, 'updateBlock'])
-        ->name('properties.blocks.update');
-    Route::delete('/properties/{property}/blocks/{residentialBlock}', [ResidentialInventoryController::class, 'destroyBlock'])
-        ->name('properties.blocks.destroy');
-    Route::post('/properties/{property}/blocks/{residentialBlock}/lots', [ResidentialInventoryController::class, 'storeLot'])
-        ->name('properties.blocks.lots.store');
-    Route::put('/properties/{property}/blocks/{residentialBlock}/lots/{residentialLot}', [ResidentialInventoryController::class, 'updateLot'])
-        ->name('properties.blocks.lots.update');
-    Route::delete('/properties/{property}/blocks/{residentialBlock}/lots/{residentialLot}', [ResidentialInventoryController::class, 'destroyLot'])
-        ->name('properties.blocks.lots.destroy');
+    Route::put('/properties/{property}/siteplan-source', [ResidentialInventoryController::class, 'updateSiteplanSource'])
+        ->name('properties.siteplan-source.update');
+    Route::put('/properties/{property}/mulia-lots/{lot}', [ResidentialInventoryController::class, 'updateMuliaLot'])
+        ->name('properties.mulia-lots.update');
+    Route::put('/properties/{property}/mulia-facilities/{facility}', [ResidentialInventoryController::class, 'updateMuliaFacility'])
+        ->name('properties.mulia-facilities.update');
     Route::post('/properties/{property}/nearby-places', [ResidentialInventoryController::class, 'storeNearbyPlace'])
         ->name('properties.nearby_places.store');
     Route::put('/properties/{property}/nearby-places/{nearbyPlace}', [ResidentialInventoryController::class, 'updateNearbyPlace'])

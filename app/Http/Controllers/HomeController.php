@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\JournalPost;
 use App\Models\Property;
+use App\Services\MuliaSitePlanClient;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -10,7 +12,7 @@ use Inertia\Response;
 
 class HomeController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, MuliaSitePlanClient $sitePlanClient): Response
     {
         $filters = $request->validate([
             'location' => ['nullable', 'string', 'max:255'],
@@ -39,52 +41,79 @@ class HomeController extends Controller
                 'bathrooms',
                 'description',
                 'main_image',
+                'mulia_property_id',
             ])
-            ->withMin('residentialLots as starting_price', 'price')
             ->when(
                 $filters['location'] !== '',
                 fn ($query) => $query->where('location', 'like', '%'.$filters['location'].'%'),
             )
             ->when($filters['type'] !== '', fn ($query) => $query->where('type', $filters['type']))
-            ->when(
-                $filters['price_range'] === 'under-300',
-                fn ($query) => $query->where('price', '<', 300_000_000),
-            )
-            ->when(
-                $filters['price_range'] === '300-800',
-                fn ($query) => $query->whereBetween('price', [300_000_000, 800_000_000]),
-            )
-            ->when(
-                $filters['price_range'] === 'over-800',
-                fn ($query) => $query->where('price', '>', 800_000_000),
-            )
             ->orderBy('id')
             ->get();
 
-        $properties->each(function (Property $property): void {
-            if (
-                ! $property->isHousingDevelopment()
-                || ($property->starting_price === null && $property->price > 0)
-            ) {
-                $property->setAttribute('starting_price', $property->price);
-            }
+        $hasMappedHousingProperties = $properties->contains(
+            fn (Property $property): bool => $property->isHousingDevelopment()
+                && $property->mulia_property_id !== null,
+        );
+        $muliaProperties = $hasMappedHousingProperties && $sitePlanClient->isConfigured()
+            ? collect($sitePlanClient->properties())->keyBy('id')
+            : collect();
+
+        $properties->each(function (Property $property) use ($muliaProperties): void {
+            $startingPrice = $property->isHousingDevelopment() && $property->mulia_property_id !== null
+                ? $muliaProperties->get($property->mulia_property_id)['starting_price'] ?? null
+                : ($property->price > 0 ? $property->price : null);
+
+            $property->setAttribute('starting_price', $startingPrice);
         });
+
+        if ($filters['price_range'] !== '') {
+            $properties = $properties->filter(function (Property $property) use ($filters): bool {
+                if ($property->starting_price === null) {
+                    return false;
+                }
+
+                return match ($filters['price_range']) {
+                    'under-300' => $property->starting_price < 300_000_000,
+                    '300-800' => $property->starting_price >= 300_000_000
+                        && $property->starting_price <= 800_000_000,
+                    'over-800' => $property->starting_price > 800_000_000,
+                    default => true,
+                };
+            })->values();
+        }
 
         return Inertia::render('Welcome', [
             'properties' => $properties,
             'filters' => $filters,
+            'journalPosts' => JournalPost::query()
+                ->where('is_published', true)
+                ->whereNotNull('published_at')
+                ->where('published_at', '<=', now())
+                ->latest('published_at')
+                ->orderByDesc('id')
+                ->limit(3)
+                ->get(['id', 'title', 'slug', 'category', 'excerpt', 'image', 'published_at']),
         ]);
     }
 
-    public function show(Property $property): Response
+    public function show(Property $property, MuliaSitePlanClient $sitePlanClient): Response
     {
-        if ($property->isHousingDevelopment()) {
-            $property->load([
-                'residentialBlocks' => fn ($query) => $query->orderBy('name'),
-                'residentialBlocks.residentialLots' => fn ($query) => $query->orderBy('lot_number'),
-            ]);
-        }
         $property->load(['nearbyPlaces']);
+        $siteplanFeed = $property->isHousingDevelopment() && $property->mulia_property_id !== null
+            ? $sitePlanClient->siteplans($property->mulia_property_id)
+            : null;
+
+        if ($siteplanFeed !== null) {
+            $siteplanFeed['facilities'] = array_map(
+                static fn (array $facility): array => [
+                    'id' => $facility['id'],
+                    'name' => $facility['name'],
+                    'description' => $facility['description'],
+                ],
+                $siteplanFeed['facilities'] ?? [],
+            );
+        }
 
         $relatedProperties = Property::query()
             ->where('type', $property->type)
@@ -125,6 +154,7 @@ class HomeController extends Controller
         return Inertia::render('Properties/Show', [
             'property' => $property,
             'relatedProperties' => $relatedProperties,
+            'siteplanFeed' => $siteplanFeed,
         ]);
     }
 }

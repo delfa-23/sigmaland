@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { ArrowUpRight, Menu, MessageCircle, X } from 'lucide-react';
 import { useState } from 'react';
 
@@ -8,12 +8,15 @@ const navigation = [
     { label: 'Our Projects', href: '/#projects' },
     { label: 'Property Catalog', href: '/#catalog' },
     { label: 'Services', href: '/#services' },
-    { label: 'Gallery', href: '/#gallery' },
     { label: 'Contact', href: '/#contact' },
 ];
 
 export default function PublicLayout({ children }) {
     const [menuOpen, setMenuOpen] = useState(false);
+    const logo = usePage().props.publicSiteContent?.images?.logo ?? '/sigmaland-logo.png';
+    const logoUrl = logo.startsWith('http') || logo.startsWith('/')
+        ? logo
+        : `/storage/${logo}`;
 
     return (
         <div className="min-h-screen bg-white font-poppins text-slate-800">
@@ -26,7 +29,7 @@ export default function PublicLayout({ children }) {
             <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/95 backdrop-blur">
                 <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-6 px-5 sm:px-8">
                     <Link href="/" className="flex shrink-0 items-center gap-3" aria-label="PT. Mulia Berkah Berdaya home">
-                        <img src="/sigmaland-logo.png" alt="" className="h-11 w-11 object-contain" />
+                        <img src={logoUrl} alt="Logo PT. Mulia Berkah Berdaya" className="h-11 w-11 object-contain" />
                         <span className="flex flex-col leading-tight">
                             <strong className="max-w-[160px] text-[11px] font-bold leading-tight tracking-tight text-[#013f18] sm:text-sm">PT. Mulia Berkah Berdaya</strong>
                             <span className="mt-1 text-[9px] font-medium tracking-[0.15em] text-slate-500">PROPERTY &amp; DEVELOPMENT</span>
@@ -92,7 +95,7 @@ export default function PublicLayout({ children }) {
                 <div className="mx-auto grid max-w-7xl gap-10 px-5 py-14 sm:grid-cols-2 sm:px-8 lg:grid-cols-[1.5fr_0.7fr_0.9fr_1fr]">
                     <div className="max-w-sm">
                         <Link href="/" className="flex items-center gap-3">
-                            <img src="/sigmaland-logo.png" alt="" className="h-11 w-11 object-contain" />
+                            <img src={logoUrl} alt="Logo PT. Mulia Berkah Berdaya" className="h-11 w-11 object-contain" />
                             <strong className="text-sm tracking-[0.08em]">PT. Mulia Berkah Berdaya</strong>
                         </Link>
                         <p className="mt-5 text-sm leading-7 text-slate-300">

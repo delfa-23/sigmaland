@@ -9,10 +9,12 @@ import {
     Clock3,
     ExternalLink,
     Home,
+    Image,
     LayoutDashboard,
     LogOut,
     MapPin,
     MessageCircle,
+    Newspaper,
     PencilLine,
     Plus,
     ShieldCheck,
@@ -239,6 +241,20 @@ export default function Dashboard({ properties, inquiries, statistics }) {
                                     </span>
                                 )}
                             </button>
+                            <Link
+                                href={route('admin.website-content.index')}
+                                className="flex shrink-0 items-center gap-3 px-3 py-3 text-left text-sm text-white/75 transition hover:bg-white/5 hover:text-white"
+                            >
+                                <Image size={18} />
+                                <span>Gambar Website</span>
+                            </Link>
+                            <Link
+                                href={route('admin.journal.index')}
+                                className="flex shrink-0 items-center gap-3 px-3 py-3 text-left text-sm text-white/75 transition hover:bg-white/5 hover:text-white"
+                            >
+                                <Newspaper size={18} />
+                                <span>Property Journal</span>
+                            </Link>
                         </nav>
                     </div>
 

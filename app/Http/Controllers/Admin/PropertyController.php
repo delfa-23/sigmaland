@@ -86,15 +86,12 @@ class PropertyController extends Controller
     {
         $existingGalleryImages = $property?->gallery_images ?? [];
         $mainImageUrlRules = $property === null ? ['required_without:main_image'] : [];
-        $propertyTypes = $property?->residentialBlocks()->exists()
-            ? ['Hunian', 'Subsidi']
-            : ['Hunian', 'Subsidi', 'Komersial', 'Kavling'];
 
         return [
             'title' => ['required', 'string', 'max:255'],
             'location' => ['required', 'string', 'max:255'],
             'address' => ['required', 'string', 'max:10000'],
-            'type' => ['sometimes', 'required', Rule::in($propertyTypes)],
+            'type' => ['sometimes', 'required', Rule::in(['Hunian', 'Subsidi', 'Komersial', 'Kavling'])],
             'price' => ['sometimes', 'required', 'integer', 'min:0'],
             'status' => ['sometimes', 'required', Rule::in(['Tersedia', 'Terpesan', 'Terjual'])],
             'land_area' => ['sometimes', 'required', 'integer', 'min:0'],
@@ -118,12 +115,10 @@ class PropertyController extends Controller
             'gallery_images_keep.*' => ['string', Rule::in($existingGalleryImages)],
             'gallery_image_urls' => ['nullable', 'array', 'max:20'],
             'gallery_image_urls.*' => ['required', 'url', 'max:2048'],
-            'siteplan_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp'],
-            'siteplan_image_url' => ['nullable', 'url', 'max:255'],
-            'siteplan_images' => ['nullable', 'array'],
-            'siteplan_images.*' => ['image', 'mimes:jpg,jpeg,png,webp'],
-            'siteplan_images_keep' => ['nullable', 'array'],
-            'siteplan_images_keep.*' => ['string', Rule::in($this->existingSiteplanImages($property))],
+            'siteplan_image' => ['prohibited'],
+            'siteplan_image_url' => ['prohibited'],
+            'siteplan_images' => ['prohibited'],
+            'siteplan_images_keep' => ['prohibited'],
             'maps_embed_url' => ['nullable', 'url', 'max:10000'],
         ];
     }
@@ -155,23 +150,6 @@ class PropertyController extends Controller
             $galleryImages[] = $this->storeImage($image, $storedPaths);
         }
 
-        $siteplanImages = $validated['siteplan_images_keep']
-            ?? $this->existingSiteplanImages($property);
-
-        foreach ($validated['siteplan_images'] ?? [] as $image) {
-            $siteplanImages[] = $this->storeImage($image, $storedPaths);
-        }
-
-        $siteplanImage = $this->storeImage($validated['siteplan_image'] ?? null, $storedPaths)
-            ?? ($validated['siteplan_image_url'] ?? null);
-
-        if ($siteplanImage !== null && ! in_array($siteplanImage, $siteplanImages, true)) {
-            $siteplanImages[] = $siteplanImage;
-        }
-
-        $siteplanImages = array_values(array_unique($siteplanImages));
-        $siteplanImage = $siteplanImages[0] ?? null;
-
         return [
             'title' => $title,
             'slug' => $slug,
@@ -195,21 +173,8 @@ class PropertyController extends Controller
                 ->all(),
             'main_image' => $mainImage,
             'gallery_images' => array_values(array_unique($galleryImages)),
-            'siteplan_image' => $siteplanImage,
-            'siteplan_images' => $siteplanImages,
             'maps_embed_url' => $validated['maps_embed_url'] ?? $property?->maps_embed_url,
         ];
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    private function existingSiteplanImages(?Property $property): array
-    {
-        return array_values(array_unique(array_filter([
-            $property?->siteplan_image,
-            ...($property?->siteplan_images ?? []),
-        ], fn (mixed $image): bool => is_string($image) && $image !== '')));
     }
 
     /**

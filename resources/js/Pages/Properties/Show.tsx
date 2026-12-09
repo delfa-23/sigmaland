@@ -14,7 +14,6 @@ import {
     X,
 } from 'lucide-react';
 import { useState } from 'react';
-import { lotPositionForSiteplan } from '../../lib/siteplan';
 import { Badge } from '../../Components/ui/Badge';
 import { Button } from '../../Components/ui/Button';
 import {
@@ -41,14 +40,55 @@ const statusVariants = {
     Tersedia: 'success',
     Terpesan: 'warning',
     Terjual: 'muted',
+    available: 'success',
+    booked: 'warning',
+    booking: 'warning',
+    blocked: 'warning',
+    process: 'warning',
+    sp3: 'warning',
+    akad: 'muted',
+    finish: 'muted',
+    cancelled: 'muted',
 };
 
-const formatPrice = (price) =>
-    new Intl.NumberFormat('id-ID', {
+const lotStatusLabels = {
+    available: 'Tersedia',
+    booked: 'Terpesan',
+    booking: 'Proses pemesanan',
+    blocked: 'Diblokir',
+    process: 'Dalam proses',
+    sp3: 'SP3',
+    akad: 'Akad',
+    finish: 'Selesai',
+    cancelled: 'Dibatalkan',
+};
+
+const lotStatusClasses = {
+    Tersedia: 'bg-emerald-100 text-emerald-800',
+    available: 'bg-emerald-100 text-emerald-800',
+    Terpesan: 'bg-amber-100 text-amber-800',
+    booked: 'bg-amber-100 text-amber-800',
+    booking: 'bg-amber-100 text-amber-800',
+    blocked: 'bg-amber-100 text-amber-800',
+    process: 'bg-amber-100 text-amber-800',
+    sp3: 'bg-amber-100 text-amber-800',
+    Terjual: 'bg-slate-200 text-slate-700',
+    akad: 'bg-slate-200 text-slate-700',
+    finish: 'bg-slate-200 text-slate-700',
+    cancelled: 'bg-slate-200 text-slate-700',
+};
+
+const formatPrice = (price) => {
+    if (price === null || price === undefined) {
+        return 'Belum tersedia';
+    }
+
+    return new Intl.NumberFormat('id-ID', {
         style: 'currency',
         currency: 'IDR',
         maximumFractionDigits: 0,
-    }).format(price);
+    }).format(Number(price));
+};
 
 const imageUrl = (image) => {
     if (!image) {
@@ -72,16 +112,15 @@ function getLocalDate() {
     return `${date.getFullYear()}-${month}-${day}`;
 }
 
-export default function Show({ property, relatedProperties }) {
+export default function Show({ property, relatedProperties, siteplanFeed = null }) {
     const galleryImages = [property.main_image, ...(property.gallery_images ?? [])].filter(Boolean);
-    const siteplanImages = [...new Set([
-        property.siteplan_image,
-        ...(property.siteplan_images ?? []),
-    ].filter(Boolean))];
+    const siteplanPlans = siteplanFeed?.siteplans ?? [];
+    const siteplanImages = siteplanPlans.map((plan) => plan.key);
     const [selectedSiteplanImage, setSelectedSiteplanImage] = useState(siteplanImages[0] ?? null);
     const displayedSiteplanImage = siteplanImages.includes(selectedSiteplanImage)
         ? selectedSiteplanImage
         : siteplanImages[0];
+    const displayedSiteplanPlan = siteplanPlans.find((plan) => plan.key === displayedSiteplanImage);
     const [activeImage, setActiveImage] = useState(galleryImages[0] ?? property.main_image);
     const [selectedLotId, setSelectedLotId] = useState(null);
     const [inquiry, setInquiry] = useState({
@@ -89,29 +128,50 @@ export default function Show({ property, relatedProperties }) {
         visitDate: '',
         message: '',
     });
-    const residentialBlocks = property.residential_blocks ?? [];
-    const siteplanMarkers = residentialBlocks.flatMap((block) => block.residential_lots.flatMap((lot) => {
-        const position = lotPositionForSiteplan(lot, displayedSiteplanImage, siteplanImages[0]);
+    const residentialBlocks = siteplanFeed?.blocks ?? [];
+    const muliaFacilities = siteplanFeed?.facilities ?? [];
+    const residentialLots = residentialBlocks.flatMap((block) => block.lots.map((lot) => ({
+        blockName: block.name,
+        lot,
+    })));
+    const siteplanMarkers = siteplanFeed
+        ? (displayedSiteplanPlan?.markers ?? []).map((marker) => {
+            const lot = residentialLots.find((candidate) =>
+                candidate.lot.id === marker.lot_id
+                || (candidate.lot.lot_number === marker.lot_number && candidate.blockName === marker.block_name),
+            )?.lot ?? null;
 
-        return position && position.x_coordinate !== null && position.y_coordinate !== null
-            ? [{ lot, position }]
-            : [];
-    }));
+            return {
+                lot,
+                marker,
+                position: {
+                    x_coordinate: Number(marker.x) + Number(marker.width) / 2,
+                    y_coordinate: Number(marker.y) + Number(marker.height) / 2,
+                    rectangle_width: marker.width,
+                    rectangle_height: marker.height,
+                },
+            };
+        })
+        : [];
     const isHousingDevelopment = ['Hunian', 'Subsidi'].includes(property.type);
     const selectedLot = residentialBlocks
-        .flatMap((block) => block.residential_lots)
+        .flatMap((block) => block.lots)
         .find((lot) => lot.id === selectedLotId);
     const selectedBlock = residentialBlocks.find((block) =>
-        block.residential_lots.some((lot) => lot.id === selectedLotId),
+        block.lots.some((lot) => lot.id === selectedLotId),
     );
-    const displayedPrice = selectedLot?.price ?? property.price;
+    const startingPrice = residentialLots.length > 0
+        ? Math.min(...residentialLots.map(({ lot }) => Number(lot.price)))
+        : null;
+    const displayedPrice = selectedLot?.price
+        ?? (isHousingDevelopment && siteplanFeed ? startingPrice : property.price);
     const specifications = [
         ...(!isHousingDevelopment || selectedLot
             ? [
-                { label: 'Luas Tanah', value: `${selectedLot?.land_area ?? property.land_area} m²`, icon: Ruler },
-                { label: 'Luas Bangunan', value: `${selectedLot?.building_area ?? property.building_area} m²`, icon: Building2 },
-                { label: 'Kamar Tidur', value: selectedLot?.bedrooms ?? property.bedrooms, icon: BedDouble },
-                { label: 'Kamar Mandi', value: selectedLot?.bathrooms ?? property.bathrooms, icon: Bath },
+                { label: 'Luas Tanah', value: selectedLot ? `${selectedLot.land_area ?? 'Belum diisi'} m²` : `${property.land_area} m²`, icon: Ruler },
+                { label: 'Luas Bangunan', value: selectedLot ? `${selectedLot.building_area ?? 'Belum diisi'} m²` : `${property.building_area} m²`, icon: Building2 },
+                { label: 'Kamar Tidur', value: selectedLot ? selectedLot.bedrooms ?? 'Belum diisi' : property.bedrooms, icon: BedDouble },
+                { label: 'Kamar Mandi', value: selectedLot ? selectedLot.bathrooms ?? 'Belum diisi' : property.bathrooms, icon: Bath },
             ]
             : []),
         { label: 'Sertifikat', value: property.certificate, icon: FileCheck2 },
@@ -138,15 +198,15 @@ export default function Show({ property, relatedProperties }) {
         <>
             {siteplanImages.length > 1 && (
                 <div role="group" aria-label="Pilih siteplan" className="mb-4 flex flex-wrap gap-2">
-                    {siteplanImages.map((image, index) => (
+                    {siteplanPlans.map((plan, index) => (
                         <button
-                            key={image}
+                            key={plan.key}
                             type="button"
-                            aria-pressed={displayedSiteplanImage === image}
-                            onClick={() => setSelectedSiteplanImage(image)}
-                            className={`border px-4 py-2 text-sm font-medium transition ${displayedSiteplanImage === image ? 'border-[#013f18] bg-[#013f18] text-white' : 'border-slate-300 text-slate-700 hover:border-[#013f18]'}`}
+                            aria-pressed={displayedSiteplanImage === plan.key}
+                            onClick={() => setSelectedSiteplanImage(plan.key)}
+                            className={`border px-4 py-2 text-sm font-medium transition ${displayedSiteplanImage === plan.key ? 'border-[#013f18] bg-[#013f18] text-white' : 'border-slate-300 text-slate-700 hover:border-[#013f18]'}`}
                         >
-                            Siteplan {index + 1}
+                            {plan.label ?? `Siteplan ${index + 1}`}
                         </button>
                     ))}
                 </div>
@@ -155,34 +215,50 @@ export default function Show({ property, relatedProperties }) {
                 isHousingDevelopment ? (
                     <div className="relative mx-auto w-fit max-w-full border border-slate-200 bg-slate-50">
                         <img
-                            src={imageUrl(displayedSiteplanImage)}
+                            src={displayedSiteplanPlan?.url}
                             alt={`Denah atau siteplan ${property.title}, gambar ${siteplanImages.indexOf(displayedSiteplanImage) + 1}`}
                             className="mx-auto block max-h-[75vh] max-w-full object-contain"
                             loading="lazy"
                         />
-                        {siteplanMarkers.map(({ lot, position }) => (
-                            <button
-                                key={lot.id}
-                                type="button"
-                                aria-label={`Lot ${lot.lot_number}, status ${lot.status}`}
-                                aria-pressed={selectedLotId === lot.id}
-                                onClick={() => setSelectedLotId(lot.id)}
-                                style={{
-                                    left: `${Number(position.x_coordinate) - (Number(position.rectangle_width) || 1.8) / 2}%`,
-                                    top: `${Number(position.y_coordinate) - (Number(position.rectangle_height) || 1.8) / 2}%`,
-                                    width: `${Number(position.rectangle_width) || 1.8}%`,
-                                    height: `${Number(position.rectangle_height) || 1.8}%`,
-                                }}
-                                className={`absolute grid place-items-center border border-white text-[7px] font-bold text-white shadow ${statusVariants[lot.status] === 'success' ? 'bg-emerald-600/75' : statusVariants[lot.status] === 'warning' ? 'bg-amber-500/75' : 'bg-slate-600/75'} ${selectedLotId === lot.id ? 'ring-2 ring-[#013f18]' : ''}`}
-                            >
-                                {lot.lot_number}
-                            </button>
-                        ))}
+                        {siteplanMarkers.map(({ lot, marker, position }, index) => {
+                            const lotNumber = lot?.lot_number ?? marker?.lot_number;
+                            const lotStatus = marker?.status ?? lot?.status;
+                            const remoteStatusClass = marker?.status === 'available'
+                                ? 'bg-emerald-600/75'
+                                : ['blocked', 'booked', 'booking', 'process', 'sp3'].includes(marker?.status)
+                                    ? 'bg-amber-500/75'
+                                    : 'bg-slate-600/75';
+
+                            return (
+                                <button
+                                    key={lot?.id ?? `${marker?.block_name}/${marker?.lot_number}/${index}`}
+                                    type="button"
+                                    disabled={Boolean(siteplanFeed && !lot)}
+                                    aria-label={`Lot ${lotNumber}, status ${lotStatusLabels[lotStatus] ?? lotStatus}`}
+                                    aria-pressed={lot ? selectedLotId === lot.id : false}
+                                    onClick={() => {
+                                        if (lot) {
+                                            setSelectedLotId(lot.id);
+                                        }
+                                    }}
+                                    title={`${marker?.block_name ? `${marker.block_name}/` : ''}${lotNumber} · ${lotStatusLabels[lotStatus] ?? lotStatus}`}
+                                    style={{
+                                        left: `${Number(position.x_coordinate) - (Number(position.rectangle_width) || 1.8) / 2}%`,
+                                        top: `${Number(position.y_coordinate) - (Number(position.rectangle_height) || 1.8) / 2}%`,
+                                        width: `${Number(position.rectangle_width) || 1.8}%`,
+                                        height: `${Number(position.rectangle_height) || 1.8}%`,
+                                    }}
+                                    className={`absolute grid place-items-center border border-white text-[7px] font-bold text-white shadow ${marker ? remoteStatusClass : lot ? (statusVariants[lot.status] === 'success' ? 'bg-emerald-600/75' : statusVariants[lot.status] === 'warning' ? 'bg-amber-500/75' : 'bg-slate-600/75') : 'bg-slate-600/75'} ${lot && selectedLotId === lot.id ? 'ring-2 ring-[#013f18]' : ''}`}
+                                >
+                                    {lotNumber}
+                                </button>
+                            );
+                        })}
                     </div>
                 ) : (
                     <div className="mx-auto w-fit max-w-full border border-slate-200 bg-slate-50">
                         <img
-                            src={imageUrl(displayedSiteplanImage)}
+                            src={displayedSiteplanPlan?.url}
                             alt={`Denah atau siteplan ${property.title}, gambar ${siteplanImages.indexOf(displayedSiteplanImage) + 1}`}
                             className="block max-h-[520px] max-w-full object-contain"
                             loading="lazy"
@@ -202,11 +278,11 @@ export default function Show({ property, relatedProperties }) {
                         <div className="border border-[#013f18] bg-amber-50 px-4 py-3 text-sm text-[#013f18]">
                             <strong>Lot {selectedLot.lot_number}</strong>
                             <span className="mx-2 text-slate-400">·</span>
-                            {selectedLot.status}
+                            {lotStatusLabels[selectedLot.status] ?? selectedLot.status}
                             <span className="mx-2 text-slate-400">·</span>
                             {formatPrice(selectedLot.price)}
                             <p className="mt-1 text-xs text-slate-600">
-                                LT {selectedLot.land_area} m² · LB {selectedLot.building_area} m² · {selectedLot.bedrooms} kamar tidur · {selectedLot.bathrooms} kamar mandi
+                                LT {selectedLot.land_area ?? 'Belum diisi'} m² · LB {selectedLot.building_area ?? 'Belum diisi'} m² · {selectedLot.bedrooms ?? 'Belum diisi'} kamar tidur · {selectedLot.bathrooms ?? 'Belum diisi'} kamar mandi
                             </p>
                         </div>
                     )}
@@ -216,9 +292,9 @@ export default function Show({ property, relatedProperties }) {
                                 <h3 className="border-b border-slate-200 bg-slate-50 px-4 py-3 font-display font-medium text-[#013f18]">
                                     {block.name}
                                 </h3>
-                                {block.residential_lots.length > 0 ? (
+                                {block.lots.length > 0 ? (
                                     <ul className="divide-y divide-slate-100">
-                                        {block.residential_lots.map((lot) => (
+                                        {block.lots.map((lot) => (
                                             <li key={lot.id}>
                                                 <button
                                                     type="button"
@@ -228,12 +304,12 @@ export default function Show({ property, relatedProperties }) {
                                                     <span className="min-w-0">
                                                         <span className="block font-medium text-[#013f18]">Lot {lot.lot_number}</span>
                                                         <span className="mt-1 block text-xs text-slate-500">
-                                                            LT {lot.land_area} m² · LB {lot.building_area} m² · {lot.bedrooms} KT · {lot.bathrooms} KM
+                                                            LT {lot.land_area ?? 'Belum diisi'} m² · LB {lot.building_area ?? 'Belum diisi'} m² · {lot.bedrooms ?? 'Belum diisi'} KT · {lot.bathrooms ?? 'Belum diisi'} KM
                                                         </span>
                                                         <span className="mt-1 block text-xs font-semibold text-slate-700">{formatPrice(lot.price)}</span>
                                                     </span>
-                                                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${lot.status === 'Tersedia' ? 'bg-emerald-100 text-emerald-800' : lot.status === 'Terpesan' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-700'}`}>
-                                                        {lot.status}
+                                                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${lotStatusClasses[lot.status] ?? 'bg-slate-200 text-slate-700'}`}>
+                                                        {lotStatusLabels[lot.status] ?? lot.status}
                                                     </span>
                                                 </button>
                                             </li>
@@ -320,7 +396,7 @@ export default function Show({ property, relatedProperties }) {
                                 <p className="mt-4 inline-flex items-center gap-2 bg-amber-50 px-3 py-1.5 text-sm font-medium text-[#013f18]">
                                     Lot {selectedLot.lot_number} dipilih
                                     <span className="text-slate-400">·</span>
-                                    {selectedLot.status}
+                                    {lotStatusLabels[selectedLot.status] ?? selectedLot.status}
                                 </p>
                             )}
                             <div className="mt-5">
@@ -413,6 +489,21 @@ export default function Show({ property, relatedProperties }) {
                                             </ul>
                                         ) : (
                                             <p className="text-sm text-slate-500">Informasi fasilitas kawasan belum tersedia.</p>
+                                        )}
+                                        {muliaFacilities.length > 0 && (
+                                            <div className="mt-6 space-y-3">
+                                                <h3 className="font-display text-xl font-medium text-[#013f18]">Fasilitas kawasan</h3>
+                                                <div className="grid gap-3 sm:grid-cols-2">
+                                                    {muliaFacilities.map((facility) => (
+                                                        <article key={facility.id} className="border border-slate-200 bg-white p-4">
+                                                            <h4 className="font-semibold text-slate-800">{facility.name}</h4>
+                                                            {facility.description && (
+                                                                <p className="mt-1 text-sm leading-6 text-slate-600">{facility.description}</p>
+                                                            )}
+                                                        </article>
+                                                    ))}
+                                                </div>
+                                            </div>
                                         )}
                                     </TabsContent>
                                     {!isHousingDevelopment && (
@@ -623,7 +714,7 @@ export default function Show({ property, relatedProperties }) {
                             <div className="space-y-5 overflow-y-auto p-6">
                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                     <Badge variant={statusVariants[selectedLot.status] ?? 'muted'}>
-                                        {selectedLot.status}
+                                        {lotStatusLabels[selectedLot.status] ?? selectedLot.status}
                                     </Badge>
                                     <span className="text-xl font-bold text-[#013f18]">
                                         {formatPrice(selectedLot.price)}
@@ -633,10 +724,10 @@ export default function Show({ property, relatedProperties }) {
                                     {[
                                         { label: 'Nomor lot', value: selectedLot.lot_number, icon: Building2 },
                                         { label: 'Blok', value: selectedBlock?.name ?? '-', icon: MapPin },
-                                        { label: 'Luas tanah', value: `${selectedLot.land_area} m²`, icon: Ruler },
-                                        { label: 'Luas bangunan', value: `${selectedLot.building_area} m²`, icon: Building2 },
-                                        { label: 'Kamar tidur', value: selectedLot.bedrooms, icon: BedDouble },
-                                        { label: 'Kamar mandi', value: selectedLot.bathrooms, icon: Bath },
+                                        { label: 'Luas tanah', value: `${selectedLot.land_area ?? 'Belum diisi'} m²`, icon: Ruler },
+                                        { label: 'Luas bangunan', value: `${selectedLot.building_area ?? 'Belum diisi'} m²`, icon: Building2 },
+                                        { label: 'Kamar tidur', value: selectedLot.bedrooms ?? 'Belum diisi', icon: BedDouble },
+                                        { label: 'Kamar mandi', value: selectedLot.bathrooms ?? 'Belum diisi', icon: Bath },
                                     ].map(({ label, value, icon: Icon }) => (
                                         <div key={label} className="flex items-center gap-3 border border-slate-200 p-3">
                                             <span className="grid size-9 shrink-0 place-items-center bg-slate-50 text-[#013f18]">

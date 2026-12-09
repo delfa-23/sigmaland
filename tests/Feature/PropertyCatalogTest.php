@@ -7,6 +7,7 @@ use App\Models\ResidentialLot;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -26,19 +27,32 @@ class PropertyCatalogTest extends TestCase
             );
     }
 
-    public function test_homepage_uses_the_lowest_lot_price_as_the_housing_starting_price(): void
+    public function test_homepage_uses_the_mulia_starting_price_for_mapped_housing_properties(): void
     {
+        config()->set('services.mulia_siteplan.url', 'https://mulia.test');
+        config()->set('services.mulia_siteplan.token', 'siteplan-test-token');
+        Http::preventStrayRequests();
+        Http::fake([
+            'mulia.test/api/v1/siteplans' => Http::response([
+                'data' => [
+                    ['id' => 42, 'name' => 'Mulia Residence A', 'starting_price' => 210000000],
+                    ['id' => 43, 'name' => 'Mulia Residence B', 'starting_price' => 180000000],
+                ],
+            ]),
+        ]);
         $housingProperty = Property::factory()->create([
             'type' => 'Hunian',
             'price' => 500000000,
+            'mulia_property_id' => 42,
         ]);
         $firstBlock = $housingProperty->residentialBlocks()->create(['name' => 'Blok A']);
         $secondBlock = $housingProperty->residentialBlocks()->create(['name' => 'Blok B']);
-        ResidentialLot::factory()->for($firstBlock, 'residentialBlock')->create(['price' => 250000000]);
-        ResidentialLot::factory()->for($secondBlock, 'residentialBlock')->create(['price' => 210000000]);
+        ResidentialLot::factory()->for($firstBlock, 'residentialBlock')->create(['price' => 800000000]);
+        ResidentialLot::factory()->for($secondBlock, 'residentialBlock')->create(['price' => 750000000]);
         Property::factory()->create([
             'type' => 'Subsidi',
             'price' => 180000000,
+            'mulia_property_id' => 43,
         ]);
         Property::factory()->create([
             'type' => 'Komersial',

@@ -3,14 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\Property;
-use App\Models\ResidentialBlock;
-use App\Models\ResidentialLot;
 use App\Models\User;
+use App\Services\MuliaSitePlanClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
+use UnexpectedValueException;
 
 class ResidentialInventoryTest extends TestCase
 {
@@ -65,28 +65,264 @@ class ResidentialInventoryTest extends TestCase
         $this->assertDatabaseMissing('property_nearby_places', ['id' => $place->id]);
     }
 
-    public function test_admin_can_upload_siteplan_and_manage_lot_details_and_public_detail_displays_them(): void
+    public function test_admin_can_map_a_residential_property_to_a_mulia_inventory_source(): void
     {
-        Storage::fake('public');
-        $property = Property::factory()->create([
-            'title' => 'Griya Asri Bogor',
-            'slug' => 'griya-asri-bogor',
-            'type' => 'Subsidi',
-            'address' => 'Bogor, Jawa Barat',
-            'price' => 166000000,
-            'land_area' => 60,
-            'building_area' => 30,
+        config()->set('services.mulia_siteplan.url', 'https://mulia.test');
+        config()->set('services.mulia_siteplan.token', 'siteplan-test-token');
+        Http::preventStrayRequests();
+        Http::fake([
+            'mulia.test/api/v1/siteplans' => Http::response([
+                'data' => [
+                    ['id' => 42, 'name' => 'Mulia Residence', 'starting_price' => 500000000],
+                ],
+            ]),
         ]);
-        $originalPropertyInformation = $property->only([
-            'title',
-            'slug',
-            'type',
-            'address',
-            'price',
-            'land_area',
-            'building_area',
+        $property = Property::factory()->create(['type' => 'Hunian']);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('admin.properties.inventory', $property))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Properties/Inventory')
+                ->where('muliaProperties.0.id', 42)
+                ->where('muliaProperties.0.name', 'Mulia Residence')
+                ->where('siteplanFeed', null));
+
+        $this->put(route('admin.properties.siteplan-source.update', $property), [
+            'mulia_property_id' => 42,
+        ])
+            ->assertRedirect(route('admin.properties.inventory', $property))
+            ->assertSessionHas('success', 'Sumber siteplan berhasil diperbarui.');
+
+        $this->assertDatabaseHas('properties', [
+            'id' => $property->id,
+            'mulia_property_id' => 42,
+        ]);
+    }
+
+    public function test_admin_cannot_map_a_property_to_an_unknown_mulia_source(): void
+    {
+        config()->set('services.mulia_siteplan.url', 'https://mulia.test');
+        config()->set('services.mulia_siteplan.token', 'siteplan-test-token');
+        Http::preventStrayRequests();
+        Http::fake([
+            'mulia.test/api/v1/siteplans' => Http::response([
+                'data' => [
+                    ['id' => 42, 'name' => 'Mulia Residence', 'starting_price' => 500000000],
+                ],
+            ]),
+        ]);
+        $property = Property::factory()->create([
+            'type' => 'Hunian',
+            'mulia_property_id' => 42,
         ]);
 
+        $this->actingAs(User::factory()->create())
+            ->from(route('admin.properties.inventory', $property))
+            ->put(route('admin.properties.siteplan-source.update', $property), [
+                'mulia_property_id' => 999,
+            ])
+            ->assertSessionHasErrors([
+                'mulia_property_id' => 'Pilih perumahan Mulia Property yang tersedia.',
+            ]);
+
+        $this->assertDatabaseHas('properties', [
+            'id' => $property->id,
+            'mulia_property_id' => 42,
+        ]);
+    }
+
+    public function test_admin_can_update_mulia_lot_details_from_sigmaland(): void
+    {
+        config()->set('services.mulia_siteplan.url', 'https://mulia.test');
+        config()->set('services.mulia_siteplan.token', 'siteplan-test-token');
+        Http::preventStrayRequests();
+        Http::fake([
+            'mulia.test/api/v1/siteplans/42/lots/21' => Http::response([
+                'data' => [
+                    'id' => 21,
+                    'house_price' => 600000000,
+                    'land_area' => 90,
+                    'building_area' => 60,
+                    'bedrooms' => 3,
+                    'bathrooms' => 2,
+                ],
+            ]),
+        ]);
+        $property = Property::factory()->create([
+            'type' => 'Hunian',
+            'mulia_property_id' => 42,
+        ]);
+        $admin = User::factory()->create();
+
+        $this->actingAs($admin)
+            ->from(route('admin.properties.inventory', $property))
+            ->put(route('admin.properties.mulia-lots.update', [$property, 21]), [
+                'house_price' => -1,
+                'land_area' => -1,
+                'building_area' => 60,
+                'bedrooms' => 3,
+                'bathrooms' => 2,
+            ])
+            ->assertSessionHasErrors(['house_price', 'land_area']);
+
+        Http::assertNothingSent();
+
+        $this->put(route('admin.properties.mulia-lots.update', [$property, 21]), [
+            'house_price' => 600000000,
+            'land_area' => 90,
+            'building_area' => 60,
+            'bedrooms' => 3,
+            'bathrooms' => 2,
+        ])
+            ->assertRedirect(route('admin.properties.inventory', $property))
+            ->assertSessionHas('success', 'Detail kavling berhasil diperbarui di Mulia Property.');
+
+        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://mulia.test/api/v1/siteplans/42/lots/21'
+            && $request->method() === 'PUT'
+            && $request->hasHeader('Authorization', 'Bearer siteplan-test-token')
+            && $request->data() === [
+                'house_price' => 600000000,
+                'land_area' => 90,
+                'building_area' => 60,
+                'bedrooms' => 3,
+                'bathrooms' => 2,
+            ]);
+    }
+
+    public function test_admin_can_update_mulia_facility_details_from_sigmaland(): void
+    {
+        config()->set('services.mulia_siteplan.url', 'https://mulia.test');
+        config()->set('services.mulia_siteplan.token', 'siteplan-test-token');
+        Http::preventStrayRequests();
+        Http::fake([
+            'mulia.test/api/v1/siteplans/42/facilities/31' => Http::response([
+                'data' => [
+                    'id' => 31,
+                    'name' => 'Taman Utama',
+                    'description' => 'Taman bermain keluarga',
+                    'budget' => 15000000,
+                ],
+            ]),
+        ]);
+        $property = Property::factory()->create([
+            'type' => 'Hunian',
+            'mulia_property_id' => 42,
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->put(route('admin.properties.mulia-facilities.update', [$property, 31]), [
+                'name' => 'Taman Utama',
+                'description' => 'Taman bermain keluarga',
+                'budget' => 15000000,
+            ])
+            ->assertRedirect(route('admin.properties.inventory', $property))
+            ->assertSessionHas('success', 'Fasilitas umum berhasil diperbarui di Mulia Property.');
+
+        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://mulia.test/api/v1/siteplans/42/facilities/31'
+            && $request->method() === 'PUT'
+            && $request->data() === [
+                'name' => 'Taman Utama',
+                'description' => 'Taman bermain keluarga',
+                'budget' => 15000000,
+            ]);
+    }
+
+    public function test_mulia_inventory_edits_require_an_authenticated_sigmaland_admin(): void
+    {
+        config()->set('services.mulia_siteplan.url', 'https://mulia.test');
+        config()->set('services.mulia_siteplan.token', 'siteplan-test-token');
+        Http::preventStrayRequests();
+        $property = Property::factory()->create([
+            'type' => 'Hunian',
+            'mulia_property_id' => 42,
+        ]);
+
+        $this->put(route('admin.properties.mulia-lots.update', [$property, 21]), [
+            'house_price' => 600000000,
+            'land_area' => 90,
+            'building_area' => 60,
+            'bedrooms' => 3,
+            'bathrooms' => 2,
+        ])->assertRedirect(route('login'));
+
+        Http::assertNothingSent();
+    }
+
+    public function test_public_and_admin_pages_receive_the_mapped_mulia_inventory_and_siteplan(): void
+    {
+        config()->set('services.mulia_siteplan.url', 'https://mulia.test');
+        config()->set('services.mulia_siteplan.token', 'siteplan-test-token');
+        Http::preventStrayRequests();
+        Http::fake([
+            'mulia.test/api/v1/siteplans' => Http::response([
+                'data' => [
+                    ['id' => 42, 'name' => 'Mulia Residence', 'starting_price' => 500000000],
+                ],
+            ]),
+            'mulia.test/api/v1/siteplans/42' => Http::response([
+                'data' => [
+                    'property_id' => 42,
+                    'property_name' => 'Mulia Residence',
+                    'blocks' => [
+                        [
+                            'id' => 7,
+                            'name' => 'Blok A',
+                            'description' => null,
+                            'lots' => [
+                                [
+                                    'id' => 21,
+                                    'lot_number' => 'A-01',
+                                    'status' => 'available',
+                                    'price' => 500000000,
+                                    'land_area' => 72.5,
+                                    'building_area' => 45,
+                                    'bedrooms' => 2,
+                                    'bathrooms' => 1,
+                                ],
+                            ],
+                        ],
+                    ],
+                    'facilities' => [
+                        [
+                            'id' => 31,
+                            'name' => 'Taman Kawasan',
+                            'description' => 'Area bermain keluarga',
+                            'budget' => 10000000,
+                            'realization' => 2000000,
+                            'progress' => 20,
+                            'status' => 'in_progress',
+                            'status_label' => 'Dalam Proses',
+                        ],
+                    ],
+                    'siteplans' => [
+                        [
+                            'key' => 'site-plans/primary.png',
+                            'label' => 'Siteplan 1',
+                            'url' => 'https://mulia.test/storage/site-plans/primary.png',
+                            'markers' => [
+                                [
+                                    'block_id' => 7,
+                                    'lot_id' => 21,
+                                    'block_name' => 'Blok A',
+                                    'lot_number' => 'A-01',
+                                    'status' => 'available',
+                                    'x' => 10,
+                                    'y' => 20,
+                                    'width' => 5,
+                                    'height' => 6,
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ]),
+        ]);
+        $property = Property::factory()->create([
+            'type' => 'Hunian',
+            'mulia_property_id' => 42,
+            'price' => 100000000,
+        ]);
         $admin = User::factory()->create();
 
         $this->actingAs($admin)
@@ -94,525 +330,83 @@ class ResidentialInventoryTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Admin/Properties/Inventory')
-                ->where('property.title', 'Griya Asri Bogor')
-                ->has('property.residential_blocks', 0));
-
-        $this->post(route('admin.properties.siteplan.update', $property), [
-            'siteplan_image' => UploadedFile::fake()->image('siteplan.png'),
-        ])->assertRedirect(route('admin.properties.inventory', $property));
-
-        $property->refresh();
-        $oldSiteplanPath = $property->siteplan_image;
-        Storage::disk('public')->assertExists($oldSiteplanPath);
-
-        $this->post(route('admin.properties.blocks.store', $property), [
-            'name' => 'Blok A',
-        ])->assertRedirect(route('admin.properties.inventory', $property));
-
-        $block = ResidentialBlock::query()->where('property_id', $property->id)->firstOrFail();
-
-        $this->post(route('admin.properties.blocks.lots.store', [$property, $block]), [
-            'lot_number' => 'A-01',
-            'status' => 'Tersedia',
-            'price' => 250000000,
-            'land_area' => 72,
-            'building_area' => 45,
-            'bedrooms' => 2,
-            'bathrooms' => 1,
-            'x_coordinate' => '31.25',
-            'y_coordinate' => '57.50',
-            'rectangle_width' => '4.50',
-            'rectangle_height' => '2.25',
-        ])->assertRedirect(route('admin.properties.inventory', $property));
-
-        $lot = ResidentialLot::query()->where('residential_block_id', $block->id)->firstOrFail();
-        $this->assertDatabaseHas('residential_lots', [
-            'id' => $lot->id,
-            'lot_number' => 'A-01',
-            'status' => 'Tersedia',
-            'price' => 250000000,
-            'land_area' => 72,
-            'building_area' => 45,
-            'bedrooms' => 2,
-            'bathrooms' => 1,
-            'x_coordinate' => '31.25',
-            'y_coordinate' => '57.50',
-            'rectangle_width' => '4.50',
-            'rectangle_height' => '2.25',
-        ]);
-
-        $this->put(route('admin.properties.blocks.lots.update', [$property, $block, $lot]), [
-            'lot_number' => 'A-01',
-            'status' => 'Terpesan',
-            'price' => 260000000,
-            'land_area' => 72,
-            'building_area' => 45,
-            'bedrooms' => 2,
-            'bathrooms' => 1,
-            'x_coordinate' => '40.00',
-            'y_coordinate' => '60.00',
-            'rectangle_width' => '5.00',
-            'rectangle_height' => '3.00',
-        ])->assertRedirect(route('admin.properties.inventory', $property));
+                ->where('siteplanFeed.property_name', 'Mulia Residence')
+                ->where('siteplanFeed.blocks.0.name', 'Blok A')
+                ->where('siteplanFeed.blocks.0.lots.0.price', 500000000)
+                ->where('siteplanFeed.blocks.0.lots.0.land_area', 72.5)
+                ->where('siteplanFeed.facilities.0.budget', 10000000)
+                ->where('siteplanFeed.siteplans.0.markers.0.lot_id', 21));
 
         $this->get(route('properties.show', $property->slug))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Properties/Show')
-                ->where('property.slug', 'griya-asri-bogor')
-                ->has('property.residential_blocks', 1)
-                ->where('property.residential_blocks.0.name', 'Blok A')
-                ->where('property.residential_blocks.0.residential_lots.0.lot_number', 'A-01')
-                ->where('property.residential_blocks.0.residential_lots.0.status', 'Terpesan')
-                ->where('property.residential_blocks.0.residential_lots.0.x_coordinate', '40.00')
-                ->where('property.residential_blocks.0.residential_lots.0.rectangle_width', '5.00')
-                ->where('property.residential_blocks.0.residential_lots.0.rectangle_height', '3.00'));
+                ->where('siteplanFeed.siteplans.0.url', 'https://mulia.test/storage/site-plans/primary.png')
+                ->where('siteplanFeed.blocks.0.lots.0.lot_number', 'A-01')
+                ->where('siteplanFeed.blocks.0.lots.0.bedrooms', 2)
+                ->where('siteplanFeed.facilities.0.name', 'Taman Kawasan')
+                ->where('siteplanFeed.facilities.0.description', 'Area bermain keluarga')
+                ->missing('siteplanFeed.facilities.0.budget')
+                ->missing('siteplanFeed.facilities.0.realization')
+                ->missing('siteplanFeed.facilities.0.progress')
+                ->missing('siteplanFeed.facilities.0.status')
+                ->where('siteplanFeed.siteplans.0.markers.0.x', 10));
 
-        $this->post(route('admin.properties.siteplan.update', $property), [
-            'siteplan_image' => UploadedFile::fake()->image('replacement.png'),
-        ])->assertRedirect(route('admin.properties.inventory', $property));
-
-        $property->refresh();
-        Storage::disk('public')->assertMissing($oldSiteplanPath);
-        Storage::disk('public')->assertExists($property->siteplan_image);
-        $this->assertSame(
-            $originalPropertyInformation,
-            $property->only(array_keys($originalPropertyInformation)),
-        );
-    }
-
-    public function test_admin_can_append_multiple_large_siteplan_images(): void
-    {
-        Storage::fake('public');
-        Storage::disk('public')->put('properties/existing-siteplan.jpg', 'existing');
-        $property = Property::factory()->create([
-            'siteplan_image' => 'properties/existing-siteplan.jpg',
-            'siteplan_images' => ['properties/existing-siteplan.jpg'],
-        ]);
-
-        $this->actingAs(User::factory()->create())
-            ->post(route('admin.properties.siteplan.update', $property), [
-                'siteplan_images' => [
-                    UploadedFile::fake()->image('siteplan-one.jpg')->size(6000),
-                    UploadedFile::fake()->image('siteplan-two.jpg'),
-                ],
-            ])
-            ->assertRedirect(route('admin.properties.inventory', $property));
-
-        $property->refresh();
-
-        $this->assertCount(3, $property->siteplan_images);
-        $this->assertSame('properties/existing-siteplan.jpg', $property->siteplan_image);
-        Storage::disk('public')->assertExists($property->siteplan_images[0]);
-        Storage::disk('public')->assertExists($property->siteplan_images[1]);
-        Storage::disk('public')->assertExists($property->siteplan_images[2]);
-    }
-
-    public function test_admin_can_delete_one_siteplan_and_keep_other_lot_positions(): void
-    {
-        Storage::fake('public');
-        Storage::disk('public')->put('properties/siteplan-one.png', 'first image');
-        Storage::disk('public')->put('properties/siteplan-two.png', 'second image');
-        $property = Property::factory()->create([
-            'siteplan_image' => 'properties/siteplan-one.png',
-            'siteplan_images' => [
-                'properties/siteplan-one.png',
-                'properties/siteplan-two.png',
-            ],
-        ]);
-        $block = $property->residentialBlocks()->create(['name' => 'Blok A']);
-        $lot = $block->residentialLots()->create([
-            'lot_number' => 'A-01',
-            'price' => 250000000,
-            'land_area' => 72,
-            'building_area' => 45,
-            'bedrooms' => 2,
-            'bathrooms' => 1,
-            'x_coordinate' => '31.25',
-            'y_coordinate' => '57.50',
-            'rectangle_width' => '4.50',
-            'rectangle_height' => '2.25',
-            'siteplan_positions' => [
-                'properties/siteplan-one.png' => [
-                    'x_coordinate' => '31.25',
-                    'y_coordinate' => '57.50',
-                    'rectangle_width' => '4.50',
-                    'rectangle_height' => '2.25',
-                ],
-                'properties/siteplan-two.png' => [
-                    'x_coordinate' => '70.00',
-                    'y_coordinate' => '40.00',
-                    'rectangle_width' => '5.00',
-                    'rectangle_height' => '4.00',
-                ],
-            ],
-        ]);
-
-        $this->actingAs(User::factory()->create())
-            ->post(route('admin.properties.siteplan.update', $property), [
-                'remove_siteplan_images' => ['properties/siteplan-one.png'],
-            ])
-            ->assertRedirect(route('admin.properties.inventory', $property));
-
-        $property->refresh();
-        $lot->refresh();
-
-        $this->assertSame(['properties/siteplan-two.png'], $property->siteplan_images);
-        $this->assertSame('properties/siteplan-two.png', $property->siteplan_image);
-        $this->assertSame([
-            'properties/siteplan-two.png' => [
-                'x_coordinate' => '70.00',
-                'y_coordinate' => '40.00',
-                'rectangle_width' => '5.00',
-                'rectangle_height' => '4.00',
-            ],
-        ], $lot->siteplan_positions);
-        $this->assertSame('70.00', $lot->x_coordinate);
-        $this->assertSame('40.00', $lot->y_coordinate);
-        Storage::disk('public')->assertMissing('properties/siteplan-one.png');
-        Storage::disk('public')->assertExists('properties/siteplan-two.png');
-    }
-
-    public function test_upload_without_a_received_file_does_not_report_success_or_remove_existing_siteplan(): void
-    {
-        Storage::fake('public');
-        Storage::disk('public')->put('properties/existing-siteplan.png', 'existing image');
-        $property = Property::factory()->create([
-            'siteplan_image' => 'properties/existing-siteplan.png',
-            'siteplan_images' => ['properties/existing-siteplan.png'],
-        ]);
-        $admin = User::factory()->create();
-
-        $this->actingAs($admin)
-            ->from(route('admin.properties.inventory', $property))
-            ->post(route('admin.properties.siteplan.update', $property))
-            ->assertSessionHasErrors([
-                'siteplan_images' => 'Pilih file siteplan atau tandai gambar yang ingin dihapus.',
-            ]);
-
-        $property->refresh();
-
-        $this->assertSame('properties/existing-siteplan.png', $property->siteplan_image);
-        Storage::disk('public')->assertExists('properties/existing-siteplan.png');
-    }
-
-    public function test_replacing_siteplan_removes_lot_positions_for_the_deleted_image(): void
-    {
-        Storage::fake('public');
-        Storage::disk('public')->put('properties/old-siteplan.jpg', 'old image');
-        $property = Property::factory()->create([
-            'siteplan_image' => 'properties/old-siteplan.jpg',
-            'siteplan_images' => ['properties/old-siteplan.jpg'],
-        ]);
-        $block = $property->residentialBlocks()->create(['name' => 'Blok A']);
-        $lot = $block->residentialLots()->create([
-            'lot_number' => 'A-01',
-            'price' => 250000000,
-            'land_area' => 72,
-            'building_area' => 45,
-            'bedrooms' => 2,
-            'bathrooms' => 1,
-            'x_coordinate' => '31.25',
-            'y_coordinate' => '57.50',
-            'rectangle_width' => '4.50',
-            'rectangle_height' => '2.25',
-            'siteplan_positions' => [
-                'properties/old-siteplan.jpg' => [
-                    'x_coordinate' => '31.25',
-                    'y_coordinate' => '57.50',
-                    'rectangle_width' => '4.50',
-                    'rectangle_height' => '2.25',
-                ],
-            ],
-        ]);
-
-        $this->actingAs(User::factory()->create())
-            ->post(route('admin.properties.siteplan.update', $property), [
-                'remove_siteplan' => true,
-                'siteplan_images' => [UploadedFile::fake()->image('new-siteplan.jpg')],
-            ])
-            ->assertRedirect(route('admin.properties.inventory', $property));
-
-        $property->refresh();
-        $lot->refresh();
-
-        $this->assertSame(1, count($property->siteplan_images));
-        $this->assertNull($lot->siteplan_positions);
-        $this->assertNull($lot->x_coordinate);
-        $this->assertNull($lot->y_coordinate);
-        $this->assertNull($lot->rectangle_width);
-        $this->assertNull($lot->rectangle_height);
-        Storage::disk('public')->assertMissing('properties/old-siteplan.jpg');
-        Storage::disk('public')->assertExists($property->siteplan_image);
-    }
-
-    public function test_admin_can_save_lot_positions_for_each_siteplan_without_overwriting_other_positions(): void
-    {
-        $property = Property::factory()->create([
-            'siteplan_image' => 'properties/siteplan-one.png',
-            'siteplan_images' => [
-                'properties/siteplan-one.png',
-                'properties/siteplan-two.png',
-            ],
-        ]);
-        $block = $property->residentialBlocks()->create(['name' => 'Blok A']);
-        $lot = $block->residentialLots()->create([
-            'lot_number' => 'A-01',
-            'price' => 250000000,
-            'land_area' => 72,
-            'building_area' => 45,
-            'bedrooms' => 2,
-            'bathrooms' => 1,
-            'x_coordinate' => '31.25',
-            'y_coordinate' => '57.50',
-            'rectangle_width' => '4.50',
-            'rectangle_height' => '2.25',
-        ]);
-
-        $this->actingAs(User::factory()->create())
-            ->put(route('admin.properties.blocks.lots.update', [$property, $block, $lot]), [
-                'lot_number' => 'A-01',
-                'status' => 'Tersedia',
-                'price' => 250000000,
-                'land_area' => 72,
-                'building_area' => 45,
-                'bedrooms' => 2,
-                'bathrooms' => 1,
-                'x_coordinate' => '70.00',
-                'y_coordinate' => '40.00',
-                'rectangle_width' => '5.00',
-                'rectangle_height' => '4.00',
-                'siteplan_image_key' => 'properties/siteplan-two.png',
-            ])
-            ->assertRedirect(route('admin.properties.inventory', $property));
-
-        $lot->refresh();
-
-        $this->assertSame('31.25', $lot->x_coordinate);
-        $this->assertSame('57.50', $lot->y_coordinate);
-        $this->assertSame([
-            'x_coordinate' => '31.25',
-            'y_coordinate' => '57.50',
-            'rectangle_width' => '4.50',
-            'rectangle_height' => '2.25',
-        ], $lot->siteplan_positions['properties/siteplan-one.png']);
-        $this->assertSame([
-            'x_coordinate' => '70.00',
-            'y_coordinate' => '40.00',
-            'rectangle_width' => '5.00',
-            'rectangle_height' => '4.00',
-        ], $lot->siteplan_positions['properties/siteplan-two.png']);
-
-        $this->get(route('properties.show', $property->slug))
+        $this->get(route('home').'?price_range=300-800')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where(
-                    'property.residential_blocks.0.residential_lots.0.siteplan_positions',
-                    [
-                        'properties/siteplan-one.png' => [
-                            'x_coordinate' => '31.25',
-                            'y_coordinate' => '57.50',
-                            'rectangle_width' => '4.50',
-                            'rectangle_height' => '2.25',
-                        ],
-                        'properties/siteplan-two.png' => [
-                            'x_coordinate' => '70.00',
-                            'y_coordinate' => '40.00',
-                            'rectangle_width' => '5.00',
-                            'rectangle_height' => '4.00',
-                        ],
-                    ],
-                ));
+                ->component('Welcome')
+                ->has('properties', 1)
+                ->where('properties.0.starting_price', 500000000));
+
+        $this->get(route('home').'?price_range=under-300')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Welcome')
+                ->has('properties', 0));
     }
 
-    public function test_admin_cannot_save_a_lot_position_for_another_properties_siteplan(): void
-    {
-        $property = Property::factory()->create([
-            'siteplan_image' => 'properties/siteplan-one.png',
-            'siteplan_images' => ['properties/siteplan-one.png'],
-        ]);
-        $block = $property->residentialBlocks()->create(['name' => 'Blok A']);
-        $lot = $block->residentialLots()->create([
-            'lot_number' => 'A-01',
-            'price' => 250000000,
-            'land_area' => 72,
-            'building_area' => 45,
-            'bedrooms' => 2,
-            'bathrooms' => 1,
-            'x_coordinate' => '31.25',
-            'y_coordinate' => '57.50',
-        ]);
-
-        $this->actingAs(User::factory()->create())
-            ->from(route('admin.properties.inventory', $property))
-            ->put(route('admin.properties.blocks.lots.update', [$property, $block, $lot]), [
-                'lot_number' => 'A-01',
-                'status' => 'Tersedia',
-                'price' => 250000000,
-                'land_area' => 72,
-                'building_area' => 45,
-                'bedrooms' => 2,
-                'bathrooms' => 1,
-                'siteplan_image_key' => 'properties/another-siteplan.png',
-            ])
-            ->assertSessionHasErrors('siteplan_image_key');
-
-        $this->assertSame('31.25', $lot->refresh()->x_coordinate);
-        $this->assertNull($lot->siteplan_positions);
-    }
-
-    public function test_invalid_marker_coordinates_and_partial_coordinate_pairs_are_rejected(): void
-    {
-        $property = Property::factory()->create();
-        $block = $property->residentialBlocks()->create(['name' => 'Blok B']);
-        $admin = User::factory()->create();
-        $validLotAttributes = [
-            'lot_number' => 'B-01',
-            'status' => 'Tersedia',
-            'price' => 200000000,
-            'land_area' => 60,
-            'building_area' => 36,
-            'bedrooms' => 2,
-            'bathrooms' => 1,
-            'x_coordinate' => '101',
-            'y_coordinate' => '50',
-        ];
-
-        $this->actingAs($admin)
-            ->from(route('admin.properties.inventory', $property))
-            ->post(route('admin.properties.blocks.lots.store', [$property, $block]), $validLotAttributes)
-            ->assertSessionHasErrors('x_coordinate');
-
-        $validLotAttributes['x_coordinate'] = '40';
-        $validLotAttributes['y_coordinate'] = '';
-
-        $this->from(route('admin.properties.inventory', $property))
-            ->post(route('admin.properties.blocks.lots.store', [$property, $block]), $validLotAttributes)
-            ->assertSessionHasErrors('y_coordinate');
-
-        $validLotAttributes['y_coordinate'] = '50';
-        $validLotAttributes['rectangle_width'] = '101';
-        $validLotAttributes['rectangle_height'] = '5';
-
-        $this->from(route('admin.properties.inventory', $property))
-            ->post(route('admin.properties.blocks.lots.store', [$property, $block]), $validLotAttributes)
-            ->assertSessionHasErrors('rectangle_width');
-
-        $this->assertDatabaseCount('residential_lots', 0);
-    }
-
-    public function test_inventory_endpoints_are_authenticated_and_scoped_to_residential_properties(): void
-    {
-        $housingProperty = Property::factory()->create();
-        $commercialProperty = Property::factory()->create(['type' => 'Komersial']);
-
-        $this->get(route('admin.properties.inventory', $housingProperty))
-            ->assertRedirect(route('login'));
-
-        $otherBlock = $commercialProperty->residentialBlocks()->create(['name' => 'Blok X']);
-        $admin = User::factory()->create();
-
-        $this->actingAs($admin)
-            ->get(route('admin.properties.inventory', $commercialProperty))
-            ->assertNotFound();
-
-        $this->post(route('admin.properties.blocks.lots.store', [$housingProperty, $otherBlock]), [
-            'lot_number' => 'X-01',
-            'status' => 'Tersedia',
-            'price' => 200000000,
-            'land_area' => 60,
-            'building_area' => 36,
-            'bedrooms' => 2,
-            'bathrooms' => 1,
-            'x_coordinate' => '50',
-            'y_coordinate' => '50',
-        ])->assertNotFound();
-
-        $this->assertDatabaseCount('residential_lots', 0);
-    }
-
-    public function test_deleting_a_block_removes_its_lots(): void
-    {
-        $property = Property::factory()->create();
-        $block = ResidentialBlock::factory()->for($property)->create(['name' => 'Blok C']);
-        $lot = ResidentialLot::factory()->for($block, 'residentialBlock')->create([
-            'lot_number' => 'C-01',
-        ]);
-
-        $this->actingAs(User::factory()->create())
-            ->delete(route('admin.properties.blocks.destroy', [$property, $block]))
-            ->assertRedirect(route('admin.properties.inventory', $property));
-
-        $this->assertDatabaseMissing('residential_blocks', ['id' => $block->id]);
-        $this->assertDatabaseMissing('residential_lots', ['id' => $lot->id]);
-    }
-
-    public function test_admin_can_remove_the_siteplan_and_its_local_file(): void
-    {
-        Storage::fake('public');
-        Storage::disk('public')->put('properties/siteplan.png', 'image');
-        $property = Property::factory()->create([
-            'siteplan_image' => 'properties/siteplan.png',
-        ]);
-
-        $this->actingAs(User::factory()->create())
-            ->post(route('admin.properties.siteplan.update', $property), [
-                'remove_siteplan' => true,
-            ])
-            ->assertRedirect(route('admin.properties.inventory', $property));
-
-        $this->assertNull($property->refresh()->siteplan_image);
-        Storage::disk('public')->assertMissing('properties/siteplan.png');
-    }
-
-    public function test_property_with_inventory_cannot_be_changed_to_a_non_residential_type(): void
+    public function test_sigmaland_does_not_expose_local_siteplan_block_or_lot_mutations(): void
     {
         $property = Property::factory()->create(['type' => 'Hunian']);
-        $property->residentialBlocks()->create(['name' => 'Blok D']);
-        $attributes = [
-            'title' => $property->title,
-            'location' => $property->location,
-            'address' => $property->address,
-            'type' => 'Komersial',
-            'price' => $property->price,
-            'status' => $property->status,
-            'land_area' => $property->land_area,
-            'building_area' => $property->building_area,
-            'bedrooms' => $property->bedrooms,
-            'bathrooms' => $property->bathrooms,
-            'certificate' => $property->certificate,
-            'year_built' => $property->year_built,
-            'description' => $property->description,
-            'facilities' => '',
-            'gallery_images_keep' => [],
-            'gallery_image_urls' => [],
-        ];
+        $this->actingAs(User::factory()->create());
 
-        $this->actingAs(User::factory()->create())
-            ->from(route('admin.dashboard'))
-            ->put(route('admin.properties.update', $property), $attributes)
-            ->assertSessionHasErrors('type');
-
-        $this->assertDatabaseHas('properties', [
-            'id' => $property->id,
-            'type' => 'Hunian',
-        ]);
+        $this->post("/admin/properties/{$property->id}/siteplan")->assertNotFound();
+        $this->post("/admin/properties/{$property->id}/blocks")->assertNotFound();
+        $this->put("/admin/properties/{$property->id}/blocks/1")->assertNotFound();
+        $this->delete("/admin/properties/{$property->id}/blocks/1")->assertNotFound();
+        $this->post("/admin/properties/{$property->id}/blocks/1/lots")->assertNotFound();
+        $this->put("/admin/properties/{$property->id}/blocks/1/lots/1")->assertNotFound();
+        $this->delete("/admin/properties/{$property->id}/blocks/1/lots/1")->assertNotFound();
     }
 
-    public function test_commercial_and_land_property_details_remain_unchanged(): void
+    public function test_mulia_client_rejects_lot_data_with_an_invalid_inventory_shape(): void
     {
-        foreach (['Komersial', 'Kavling'] as $type) {
-            $property = Property::factory()->create([
-                'type' => $type,
-                'siteplan_image' => 'https://example.com/siteplan.jpg',
-            ]);
+        config()->set('services.mulia_siteplan.url', 'https://mulia.test');
+        config()->set('services.mulia_siteplan.token', 'siteplan-test-token');
+        Http::preventStrayRequests();
+        Http::fake([
+            'mulia.test/api/v1/siteplans/42' => Http::response([
+                'data' => [
+                    'property_id' => 42,
+                    'property_name' => 'Mulia Residence',
+                    'blocks' => [
+                        [
+                            'id' => 7,
+                            'name' => 'Blok A',
+                            'lots' => [
+                                ['id' => 21, 'lot_number' => 'A-01', 'status' => 'available'],
+                            ],
+                        ],
+                    ],
+                    'siteplans' => [],
+                ],
+            ]),
+        ]);
 
-            $this->get(route('properties.show', $property->slug))
-                ->assertOk()
-                ->assertInertia(fn (Assert $page) => $page
-                    ->component('Properties/Show')
-                    ->where('property.type', $type)
-                    ->where('property.siteplan_image', 'https://example.com/siteplan.jpg'));
-        }
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage('Mulia siteplan API returned an invalid lot record.');
+
+        app(MuliaSitePlanClient::class)->siteplans(42);
     }
 }
